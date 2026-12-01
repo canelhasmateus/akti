@@ -4,7 +4,7 @@
 
 
     export let preview: Preview;
-    export let prop;
+    export let prop: unknown = undefined;
 
     let title = preview.title || "No Title";
     let hostName =  preview.domain;
@@ -12,14 +12,14 @@
     let url = preview.url;
 
     if (image.startsWith("/")) {
-        image = preview.domain + preview.image;
+        image = new URL(image, preview.url).href;
     }
 
     function clickHandler(ev: MouseEvent) {
         window.open(preview.url, "_blank");
     }
 
-    function setFallback(ev: ErrorEvent) {
+    function setFallback(ev: Event) {
         console.log("error!");
         const div = ev.target as HTMLDivElement;
         div.style.backgroundImage = `url(${placeholder})`;
@@ -34,7 +34,6 @@
                     on:error={(er) => setFallback(er)}
                     class="img appear fetched-image"
             />
-            y
         {/if}
     </div>
     <div class="content">

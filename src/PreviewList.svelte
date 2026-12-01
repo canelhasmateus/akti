@@ -1,11 +1,11 @@
 <script lang="ts">
 	import URLPreview from "./PreviewCard.svelte";
 	import { onMount } from "svelte";
-	import type { Preview } from "./lists/interface";
+	import type { Preview } from "./Preview";
 
 	export let previewList : Preview[]
-	export let height
-	export let previewProp
+	export let height : string | undefined = undefined
+	export let previewProp : unknown = undefined
 
 	let ul: HTMLUListElement
 
