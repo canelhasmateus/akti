@@ -6,7 +6,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 
 - [x] 1 toolchain (2026-12-01)
 - [x] 2 import (2026-12-01)
-- [ ] 3 fetch
+- [x] 3 fetch (2026-12-01)
 - [ ] 4 embed
 - [ ] 5 map
 - [ ] 6 find
@@ -53,6 +53,19 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - Time connections: 17,007 pairs over 3,048 items, one per pair, with `score = 1 - gap / 30 min` for the closest pair of rows. A re-run replaces the time connections and keeps every other type in `connections.parquet`.
 - Parquet is written with snappy, which `hyparquet` reads without the `hyparquet-compressors` package.
 - TypeScript target is `es2022`, for top-level `await` in scripts.
+- Ingest: `corepack pnpm ingest` fetches the sample (`--sample N`, default 500; `--all` for every item) and writes `pages.parquet`, `text.pack`, the link connections and `ingest.json` to `.data/`. Other flags: `--offline` rebuilds from the cache, `--retry-pending` ignores retry times, `--retry-failed` fetches failed items again, `--fetch-only` skips the snapshot.
+- Cache: `.cache/raw/<id>.json.gz` keeps what came back (HTML, PDF text, video info and transcript), so extraction can change without a new fetch. `.cache/pages/` keeps the extracted page, `.cache/pending/` the retry times, `.cache/earliest/` the first Wayback snapshot.
+- Sample: items ordered by a hash of seed and id; half from items with a real timestamp. A larger sample contains the smaller one.
+- States: an item is fetched, failed with a reason (dead and never archived, or a video that is gone), or pending with a retry time (the archive or YouTube refused: 1 hour and 2 hours). After 6 archive failures or 3 YouTube failures in a row the run stops asking that service and leaves its items pending.
+- Pace: 8 pages at once and 1 second between requests to one host; one archive request every 4 seconds, doubling after each failure; one YouTube request every 2.5 seconds. The sample took 17 minutes.
+- Dead page: the Wayback snapshot closest to the day the item was saved (2022-04-01 for placeholder items), read raw with `id_`.
+- Main text: `@mozilla/readability` over `linkedom`, with block elements on their own lines. Below 200 characters the whole body is used; below 30 words the item's text is its title, description and URL words.
+- A page that redirects through `<meta http-equiv="refresh">` is followed once.
+- YouTube: one `yt-dlp -J` call for the metadata, then one request for the captions as `json3`. Track order: manual subtitles in the video's language, its original automatic captions, English, anything else. Translated captions are never preferred.
+- PDF: `pdftotext` on the first 100 pages; text is capped at 100,000 characters for every kind.
+- Published date, first found of: page markup (JSON-LD, meta tags, `<time>`), a date in the URL, the YouTube upload date, the PDF creation date, a modified date (markup, PDF, or a `Last-Modified` header older than 30 days), the earliest Wayback snapshot. `published_source` says which; `modified` and `wayback` are upper bounds.
+- Links: taken from the main text when there is one, so menus and footers do not connect items. A link connection needs both ends to be items.
+- Text pack: one gzip member per item in `text.pack`; `pages.parquet` holds each item's byte range.
 
 ## Rejected
 

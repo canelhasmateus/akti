@@ -81,17 +81,17 @@ export async function buildTables(connection: DuckDBConnection, parsed: ParsedLo
 }
 
 export async function writeTables(connection: DuckDBConnection, directory: string): Promise<void> {
-  const connections = join(directory, 'connections.parquet')
-  const kept = existsSync(connections)
-    ? `union all select a, b, type, score from read_parquet(${quote(connections)}) where type <> 'time'`
-    : ''
-  await connection.run(`
-    create or replace table connections as
-    select a, b, type, score from time_connections ${kept}
-  `)
-  await write(connection, 'select id, url, host, status, saved_at, status_at, saves from items order by id', join(directory, 'items.parquet'))
-  await write(connection, 'select id, ts, kind, placeholder, line from history order by line', join(directory, 'history.parquet'))
-  await write(connection, 'select a, b, type, score from connections order by type, a, b', connections)
+  await writeParquet(connection, 'select id, url, host, status, saved_at, status_at, saves from items order by id', join(directory, 'items.parquet'))
+  await writeParquet(connection, 'select id, ts, kind, placeholder, line from history order by line', join(directory, 'history.parquet'))
+  await replaceConnections(connection, directory, 'time', 'select a, b, type, score from time_connections')
+}
+
+export async function replaceConnections(connection: DuckDBConnection, directory: string, type: string, select: string): Promise<void> {
+  const path = join(directory, 'connections.parquet')
+  const kept = existsSync(path)
+    ? `select a, b, type, score from read_parquet(${quote(path)}) where type <> ${quote(type)}`
+    : 'select null::varchar as a, null::varchar as b, null::varchar as type, null::float as score where false'
+  await writeParquet(connection, `select a, b, type, score from (${kept} union all ${select}) order by type, a, b`, path)
 }
 
 export async function summarise(connection: DuckDBConnection): Promise<Summary> {
@@ -131,7 +131,7 @@ async function one(connection: DuckDBConnection, sql: string): Promise<Record<st
   return (await all(connection, sql))[0]
 }
 
-async function write(connection: DuckDBConnection, select: string, path: string): Promise<void> {
+export async function writeParquet(connection: DuckDBConnection, select: string, path: string): Promise<void> {
   const partial = path + '.partial'
   await connection.run(`copy (${select}) to ${quote(partial)} (format parquet, compression snappy)`)
   renameSync(partial, path)

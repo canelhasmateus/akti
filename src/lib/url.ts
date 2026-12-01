@@ -83,7 +83,7 @@ function isTracker(pair: string): boolean {
   return name === 'source' && value.startsWith('rss')
 }
 
-function hash53(text: string): number {
+export function hash53(text: string): number {
   let high = 0xdeadbeef
   let low = 0x41c6ce57
   for (let index = 0; index < text.length; index++) {
