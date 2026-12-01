@@ -176,7 +176,7 @@ define item          one per distinct url in log or captured. A row without a sc
                      A row that is no url is reported and skipped.
 define status        the latest kind of the item
 define read          Done | Good | Premium | History | Wrote | Bad
-define placeholder   a timestamp shared by more than 20 rows          # 13,183 of 17,328 rows on 2026-12-01
+define placeholder   a timestamp shared by more than 20 rows          # 13,197 of 17,328 rows on 2026-12-01
 define connection = time | link | semantic | manual | came_from
     time             both saved within `window = 30 min`, neither a placeholder
     link             a's page has a hyperlink to b's url

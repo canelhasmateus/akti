@@ -5,6 +5,6 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 export default defineConfig({
   plugins: [svelte(), viteSingleFile()],
   test: {
-    include: ['src/**/*.test.ts']
+    include: ['src/**/*.test.ts', 'pipeline/**/*.test.ts']
   }
 })

@@ -9,13 +9,17 @@
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
+    "import-log": "tsx pipeline/import.ts",
     "deploy": "pnpm build"
   },
   "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tsconfig/svelte": "^5.0.9",
+    "@types/node": "22.20.7",
     "svelte": "^5.59.2",
     "svelte-check": "^4.7.9",
+    "tsx": "4.23.15",
     "typescript": "^6.0.3",
     "vite": "^8.4.0",
     "vite-plugin-singlefile": "^2.3.4",

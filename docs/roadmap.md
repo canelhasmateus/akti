@@ -5,7 +5,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 ## Milestones
 
 - [x] 1 toolchain (2026-12-01)
-- [ ] 2 import
+- [x] 2 import (2026-12-01)
 - [ ] 3 fetch
 - [ ] 4 embed
 - [ ] 5 map
@@ -44,6 +44,15 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - TypeScript 6.0.3, because `svelte-check` 4.7.9 accepts TypeScript 5 or 6.
 - The existing components keep Svelte 4 syntax until milestones 5 to 8 replace them.
 - Approvals: on 2026-12-01 the user pre-approved installs, milestone acceptance and local commits. Pushes never happen, and each AWS upload or deploy still needs its own yes.
+- Import: `corepack pnpm import-log` reads the log and writes `items.parquet`, `history.parquet`, `connections.parquet` and `import.json` to `.data/`. Pipeline code lives in `pipeline/`, code the page shares in `src/lib/`. The script is not called `import` because `pnpm import` is a pnpm command that deletes the lockfile.
+- URL identity: two rows are one item when they share host (without `www.`), port, path (without trailing slashes), query (without trackers) and hash route (`#/...` or `#!...`). The scheme and other fragments are ignored. Trackers are `utm_*`, `fbclid`, `gclid`, `gi`, `igshid`, `mc_cid`, `mc_eid`, `_hsenc`, `_hsmi`, `email_work_card` and `source=rss...`. Every form of a YouTube video (`watch`, `youtu.be`, `shorts`, `embed`, `live`) is one item. This turns 16,436 distinct strings into 15,993 items. An item keeps the URL of its latest row, without trackers.
+- Item id: 11 base-36 characters from a 53-bit hash of the identity. The import stops if two identities share an id.
+- Kinds: the 13 kinds in `src/lib/kinds.ts`, matched without case. Rows with another kind (`false` 3 times, `Skip` once) are reported and skipped, like the 6 rows that are no URL.
+- Status tie: when two rows of an item share a timestamp, the later line wins.
+- Placeholders are counted over every row that has a timestamp, skipped rows included: 7 timestamps, 13,196 of the 17,318 kept rows.
+- Time connections: 17,007 pairs over 3,048 items, one per pair, with `score = 1 - gap / 30 min` for the closest pair of rows. A re-run replaces the time connections and keeps every other type in `connections.parquet`.
+- Parquet is written with snappy, which `hyparquet` reads without the `hyparquet-compressors` package.
+- TypeScript target is `es2022`, for top-level `await` in scripts.
 
 ## Rejected
 
@@ -63,4 +72,5 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - A Google OAuth client id (milestone 11).
 - Newer captures from other machines: limni gets updated later, and the import re-runs.
 - Whether limni stays public. Its `articles.tsv` exposes the reading history.
+- 63 rows carry midnight timestamps on six days of April 2022 (4, 5, 13, 14, 15, 16), each shared by 20 rows or fewer, so the placeholder rule counts them as real. They produce 408 of the 17,007 time connections. Treating every exact-midnight timestamp as a placeholder would remove them.
 - Untested: how CloudFront limits files to a session, how the extension's new tab carries it, how long about 3,900 transcripts take under rate limits, range reads with a small Parquet reader, Lambda cold start.
