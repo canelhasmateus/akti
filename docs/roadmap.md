@@ -7,7 +7,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - [x] 1 toolchain (2026-12-01)
 - [x] 2 import (2026-12-01)
 - [x] 3 fetch (2026-12-01)
-- [ ] 4 embed
+- [x] 4 embed (2026-12-01)
 - [ ] 5 map
 - [ ] 6 find
 - [ ] 7 events
@@ -66,6 +66,10 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - Published date, first found of: page markup (JSON-LD, meta tags, `<time>`), a date in the URL, the YouTube upload date, the PDF creation date, a modified date (markup, PDF, or a `Last-Modified` header older than 30 days), the earliest Wayback snapshot. `published_source` says which; `modified` and `wayback` are upper bounds.
 - Links: taken from the main text when there is one, so menus and footers do not connect items. A link connection needs both ends to be items.
 - Text pack: one gzip member per item in `text.pack`; `pages.parquet` holds each item's byte range.
+- Embedding model: `Xenova/all-MiniLM-L6-v2`, quantized (q8), 384 dimensions. On 300 items it ranked the 29 pairs already connected by a link or by time best (mean rank 0.184; `multilingual-e5-small` 0.206, `bge-small-en-v1.5` 0.219; 0.5 is chance), spread its scores widest (0.3 to 0.7 against 0.9 to 0.96 for e5) and took half the time (159 s against 276 s and 317 s). The user delegated the pick. It is English-only, and 3 of 465 sample items are in another language.
+- Item vector: the mean of up to 8 chunks of 180 words, spread evenly over the text, title first. Stored as int8 in `vectors.bin`, one row per line of `positions.parquet` (`row`). `.cache/vectors/<id>.i8` keeps each item's vector, so only new items are embedded: 0.4 s per item on this machine.
+- `corepack pnpm place` embeds, writes the semantic connections (k = 8), and places. The first run lays every item out with UMAP (15 neighbours, seed 42) and cuts regions with k-means (seed 7, about sqrt(n) / 1.5 regions). Later runs keep every position and region and put a new item beside its 8 nearest placed neighbours. `--relayout` lays everything out again.
+- Region label: the two words most typical of the region's titles against all titles. The region of items without text is labelled `no text`.
 
 ## Rejected
 

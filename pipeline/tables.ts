@@ -127,6 +127,27 @@ export function quote(text: string): string {
   return "'" + text.replaceAll("'", "''") + "'"
 }
 
+export async function fill(
+  connection: DuckDBConnection,
+  table: string,
+  columns: [string, 'varchar' | 'double' | 'integer'][],
+  rows: (string | number | null | undefined)[][]
+): Promise<void> {
+  await connection.run(`create or replace table ${table} (${columns.map(([name, type]) => `"${name}" ${type}`).join(', ')})`)
+  const appender = await connection.createAppender(table)
+  for (const row of rows) {
+    columns.forEach(([, type], index) => {
+      const value = row[index]
+      if (value === null || value === undefined) appender.appendNull()
+      else if (type === 'varchar') appender.appendVarchar(String(value))
+      else if (type === 'integer') appender.appendInteger(Number(value))
+      else appender.appendDouble(Number(value))
+    })
+    appender.endRow()
+  }
+  appender.closeSync()
+}
+
 async function one(connection: DuckDBConnection, sql: string): Promise<Record<string, unknown>> {
   return (await all(connection, sql))[0]
 }
