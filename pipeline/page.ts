@@ -5,7 +5,7 @@ import { maxText, tidy, urlWords, wordCount } from './text'
 
 export const pageVersion = 2
 
-export type TextSource = 'main' | 'transcript' | 'pdf' | 'plain' | 'summary'
+export type TextSource = 'main' | 'transcript' | 'pdf' | 'plain' | 'summary' | 'capture'
 
 export type Page = {
   version: number
@@ -14,7 +14,7 @@ export type Page = {
   kind: ContentKind
   state: 'fetched' | 'failed'
   reason?: string
-  via: Raw['via']
+  via: Raw['via'] | 'capture'
   fetchedAt: string
   title?: string
   description?: string
@@ -35,7 +35,7 @@ type Found = Partial<Pick<Page, 'title' | 'description' | 'image' | 'site' | 'la
   dates: [string | undefined, PublishedSource][]
 }
 
-const thin = 30
+export const thin = 30
 const month = 30 * 86_400_000
 
 export function toPage(raw: Raw): Page {

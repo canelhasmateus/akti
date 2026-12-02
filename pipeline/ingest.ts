@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { DuckDBInstance } from '@duckdb/node-api'
 import { youtubeVideo } from '../src/lib/url'
 import { Shelf } from './cache'
+import { withCaptures } from './captured'
+import { readCapture } from './events'
 import { Breaker, fetchItem, type Deps, type Raw, type Subject } from './fetch'
 import { gate, gates, pool } from './pace'
 import { pageVersion, toPage, type Page } from './page'
@@ -125,10 +127,16 @@ for (const id of pages.ids()) {
 const pageIds = new Set(havePages.map((page) => page.id))
 const waiting = pendings.ids().map((id) => pendings.read(id)).filter((wait): wait is Waiting => wait !== undefined && !pageIds.has(wait.id))
 const known = new Set(items.map((item) => item.id))
-const live = havePages.filter((page) => known.has(page.id)).sort((one, other) => (one.id < other.id ? -1 : 1))
+const captured = withCaptures(
+  items,
+  havePages.filter((page) => known.has(page.id)),
+  waiting.filter((wait) => known.has(wait.id)),
+  (id) => readCapture(dataDir, id)
+)
+const live = captured.pages.sort((one, other) => (one.id < other.id ? -1 : 1))
 
 mkdirSync(dataDir, { recursive: true })
-const counts = await writeSnapshot(connection, dataDir, live, waiting.filter((wait) => known.has(wait.id)), known)
+const counts = await writeSnapshot(connection, dataDir, live, captured.waiting, known)
 
 const by = (key: (page: Page) => string | undefined) => {
   const found: Record<string, number> = {}
@@ -143,6 +151,7 @@ const report = {
   asked: subjects.length,
   run: tally,
   ...counts,
+  capturedTexts: captured.texts,
   kinds: by((page) => page.kind),
   via: by((page) => page.via),
   textSources: by((page) => page.textSource),

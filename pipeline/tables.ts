@@ -94,6 +94,16 @@ export async function replaceConnections(connection: DuckDBConnection, directory
   await writeParquet(connection, `select a, b, type, score from (${kept} union all ${select}) order by type, a, b`, path)
 }
 
+export async function dropConnections(connection: DuckDBConnection, directory: string, pairs: { a: string; b: string; type: string }[]): Promise<number> {
+  const path = join(directory, 'connections.parquet')
+  if (pairs.length === 0 || !existsSync(path)) return 0
+  await fill(connection, 'dismissed', [['a', 'varchar'], ['b', 'varchar'], ['type', 'varchar']], pairs.map((pair) => [pair.a, pair.b, pair.type]))
+  const gone = `exists (select 1 from dismissed where dismissed.type = found.type and dismissed.a = least(found.a, found.b) and dismissed.b = greatest(found.a, found.b))`
+  const counted = await all(connection, `select count(*)::integer as dropped from read_parquet(${quote(path)}) found where ${gone}`)
+  await writeParquet(connection, `select a, b, type, score from read_parquet(${quote(path)}) found where not ${gone} order by type, a, b`, path)
+  return Number(counted[0].dropped)
+}
+
 export async function summarise(connection: DuckDBConnection): Promise<Summary> {
   const counts = await one(
     connection,

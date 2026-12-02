@@ -27,3 +27,15 @@ export function toKind(text: string): Kind | undefined {
 export function isRead(kind: Kind): boolean {
   return readKinds.includes(kind)
 }
+
+export const chooserKinds: readonly { kind: Kind; key: string }[] = [
+  { kind: 'Queue', key: 'q' },
+  { kind: 'Done', key: 'd' },
+  { kind: 'Good', key: 'g' },
+  { kind: 'Premium', key: 'p' },
+  { kind: 'Bad', key: 'b' },
+  { kind: 'History', key: 'h' },
+  { kind: 'Revisit', key: 'r' },
+  { kind: 'Tool', key: 't' },
+  { kind: 'Wrote', key: 'w' }
+]
