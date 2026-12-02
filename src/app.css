@@ -1,0 +1,48 @@
+:root {
+  --bg: #101114;
+  --panel: #181a1f;
+  --raised: #20232a;
+  --line: #2c3038;
+  --text: #ece6dd;
+  --muted: #98a0ad;
+  --faint: #6a7280;
+  --accent: #f2cf5b;
+  --radius: 10px;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif;
+  font-size: 14px;
+  color: var(--text);
+  background-color: var(--bg);
+  color-scheme: dark;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: rgba(242, 207, 91, 0.3);
+}

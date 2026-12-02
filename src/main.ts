@@ -1,8 +1,10 @@
 import { mount } from 'svelte'
-import App from './App.svelte'
+import './app.css'
+import Map from './Map.svelte'
+import NewTab from './NewTab.svelte'
+import Review from './Review.svelte'
 
-const app = mount(App, {
-  target: document.getElementById('app')!
-})
+const path = location.pathname.replace(/\/+$/, '')
+const Page = path === '/map' ? Map : path === '/review' ? Review : NewTab
 
-export default app
+export default mount(Page, { target: document.getElementById('app')! })
