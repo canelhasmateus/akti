@@ -85,6 +85,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - The browser downloads the MiniLM query model from Hugging Face on the first meaning search.
 - Bucket layout: page files at the root, tables under `data/`, events and captures under `store/`.
 - Sessions: an HMAC cookie `akti_session` (7 days) plus CloudFront signed cookies for `data/`.
+- Full run uses `place --relayout` once: the first layout and regions were cut from 500 items. Positions stay stable after that.
 
 ## Rejected
 
