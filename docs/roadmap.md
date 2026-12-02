@@ -8,11 +8,11 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - [x] 2 import (2026-12-01)
 - [x] 3 fetch (2026-12-01)
 - [x] 4 embed (2026-12-01)
-- [ ] 5 map
-- [ ] 6 find
-- [ ] 7 events
-- [ ] 8 review
-- [ ] 9 extension
+- [x] 5 map (2026-12-02)
+- [x] 6 find (2026-12-02)
+- [x] 7 events (2026-12-02)
+- [x] 8 review (2026-12-02)
+- [x] 9 extension (2026-12-02)
 - [ ] 10 full run
 - [ ] 11 deploy
 
@@ -71,6 +71,21 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - `corepack pnpm place` embeds, writes the semantic connections (k = 8), and places. The first run lays every item out with UMAP (15 neighbours, seed 42) and cuts regions with k-means (seed 7, about sqrt(n) / 1.5 regions). Later runs keep every position and region and put a new item beside its 8 nearest placed neighbours. `--relayout` lays everything out again.
 - Region label: the two words most typical of the region's titles against all titles. The region of items without text is labelled `no text`.
 
+2026-12-02
+
+- Routing by pathname: `/map`, `/review`, anything else is the new tab. One Vite entry plus `login.html`.
+- No single-file build: the page lazy-loads transformers.js and reads data over HTTP.
+- Tables are read with hyparquet range reads (card columns only on the new tab). Text comes from range reads of `text.pack`.
+- Local server: `corepack pnpm serve` on 127.0.0.1:4180, the same handler as the Lambda, `.data/` as the store, no login.
+- Events: `events.jsonl`, one JSON event per line, folded into an overlay on the page and into the tables on import. An `edit_comment` with empty text deletes the comment.
+- Event times are UTC, shifted by a fixed -3 hours on import to match the log's Brazil wall-clock times. Line numbers continue after the log's last line.
+- A capture whose URL does not hash to its item is skipped; under 30 words it does not replace fetched text. Manual connections need both ends to be items.
+- Chooser keys: Queue q, Done d, Good g, Premium p, Bad b, History h, Revisit r, Tool t, Wrote w.
+- Review: ts-fsrs legacy synchronous API with its default FSRS-6 weights, 5 cards a day, 3 new. ts-fsrs asks for Node 24 and works on 22.
+- The browser downloads the MiniLM query model from Hugging Face on the first meaning search.
+- Bucket layout: page files at the root, tables under `data/`, events and captures under `store/`.
+- Sessions: an HMAC cookie `akti_session` (7 days) plus CloudFront signed cookies for `data/`.
+
 ## Rejected
 
 2026-12-01
@@ -90,4 +105,6 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - Newer captures from other machines: limni gets updated later, and the import re-runs.
 - Whether limni stays public. Its `articles.tsv` exposes the reading history.
 - 63 rows carry midnight timestamps on six days of April 2022 (4, 5, 13, 14, 15, 16), each shared by 20 rows or fewer, so the placeholder rule counts them as real. They produce 408 of the 17,007 time connections. Treating every exact-midnight timestamp as a placeholder would remove them.
-- Untested: how CloudFront limits files to a session, how the extension's new tab carries it, how long about 3,900 transcripts take under rate limits, range reads with a small Parquet reader, Lambda cold start.
+- Dismissed `link` and `semantic` connections are dropped only on import; a later `ingest` or `place` restores them until the next import. The page hides them anyway.
+- `place` embeds from `.cache/pages`, so captured text is not embedded yet.
+- Untested: how CloudFront limits files to a session, how the extension's new tab carries it, how long about 3,900 transcripts take under rate limits, Lambda cold start.

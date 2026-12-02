@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Akti options</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #121212;
+        color: #e9e7e2;
+        font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      main {
+        max-width: 440px;
+        margin: 0 auto;
+        padding: 48px 20px;
+      }
+      h1 {
+        margin: 0 0 24px;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      section {
+        margin-bottom: 28px;
+      }
+      label {
+        display: block;
+        margin-bottom: 6px;
+        color: #9a9ca5;
+        font-size: 12px;
+      }
+      .line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        padding: 8px 10px;
+        border: 1px solid #2d2f36;
+        border-radius: 8px;
+        background: #17181c;
+        color: inherit;
+        font: inherit;
+      }
+      button {
+        padding: 8px 14px;
+        border: 1px solid #40434d;
+        border-radius: 8px;
+        background: #202228;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #2a2c34;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .note {
+        min-height: 21px;
+        margin: 6px 0 0;
+        color: #9a9ca5;
+        font-size: 12px;
+      }
+      .note.bad {
+        color: #f2867a;
+      }
+      #waiting {
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Akti</h1>
+      <section>
+        <form id="form">
+          <label for="origin">Akti server</label>
+          <div class="line">
+            <input id="origin" type="text" spellcheck="false" autocomplete="off" placeholder="http://localhost:4180" />
+            <button type="submit">Save</button>
+          </div>
+          <p id="saved" class="note"></p>
+        </form>
+      </section>
+      <section>
+        <label>Captures waiting to be sent</label>
+        <div class="line">
+          <span id="waiting">0</span>
+          <button id="send" type="button">Send now</button>
+        </div>
+        <p id="sent" class="note"></p>
+      </section>
+    </main>
+    <script type="module" src="./options.ts"></script>
+  </body>
+</html>

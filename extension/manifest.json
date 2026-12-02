@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Akti",
+  "version": "0.1.0",
+  "description": "Save the current page to Akti with a hotkey, and open Akti on every new tab.",
+  "permissions": ["activeTab", "scripting", "storage", "alarms", "tabs"],
+  "host_permissions": ["http://localhost:4180/*", "https://akti.canelhas.io/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Save to Akti"
+  },
+  "commands": {
+    "capture": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Save the current page to Akti"
+    }
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}
