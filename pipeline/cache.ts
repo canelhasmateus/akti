@@ -19,8 +19,13 @@ export class Shelf<T> {
 
   read(id: string): T | undefined {
     if (!this.has(id)) return undefined
-    const bytes = readFileSync(this.path(id))
-    return JSON.parse((this.zipped ? gunzipSync(bytes) : bytes).toString('utf8')) as T
+    try {
+      const bytes = readFileSync(this.path(id))
+      return JSON.parse((this.zipped ? gunzipSync(bytes) : bytes).toString('utf8')) as T
+    } catch {
+      this.remove(id)
+      return undefined
+    }
   }
 
   write(id: string, value: T): void {
