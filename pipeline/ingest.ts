@@ -27,6 +27,9 @@ const offline = args.includes('--offline')
 const fetchOnly = args.includes('--fetch-only')
 const sizeArg = args.indexOf('--sample')
 const sampleSize = sizeArg >= 0 ? Number(args[sizeArg + 1]) : 500
+const gapArg = args.indexOf('--wayback-gap')
+const waybackGap = gapArg >= 0 ? Number(args[gapArg + 1]) : 4000
+const slow = gapArg >= 0
 
 const raws = new Shelf<Raw>(join(cacheDir, 'raw'), true)
 const pages = new Shelf<Page>(join(cacheDir, 'pages'), true)
@@ -44,7 +47,7 @@ const items = rows.map((row) => ({
 const chosen = new Set(everything ? items.map((item) => item.id) : sampleIds(items.map((item) => ({ id: item.id, real: item.savedDay !== undefined })), sampleSize))
 const subjects = items.filter((item) => chosen.has(item.id))
 
-const wayback = new Breaker(6)
+const wayback = new Breaker(slow ? 40 : 6)
 const youtube = new Breaker(3)
 const deps: Deps = {
   get,
@@ -52,7 +55,7 @@ const deps: Deps = {
   pdfText,
   now: () => new Date(),
   hostGate: gates(1000),
-  waybackGate: gate(() => wayback.gap(4000, 120_000)),
+  waybackGate: gate(() => wayback.gap(waybackGap, slow ? 600_000 : 120_000)),
   youtubeGate: gate(() => youtube.gap(2500, 60_000)),
   wayback,
   youtube
