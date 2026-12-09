@@ -13,7 +13,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - [x] 7 events (2026-12-02)
 - [x] 8 review (2026-12-02)
 - [x] 9 extension (2026-12-02)
-- [ ] 10 full run
+- [x] 10 full run (2026-12-09)
 - [ ] 11 deploy
 
 ## Later
@@ -87,6 +87,13 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - Sessions: an HMAC cookie `akti_session` (7 days) plus CloudFront signed cookies for `data/`.
 - Full run uses `place --relayout` once: the first layout and regions were cut from 500 items. Positions stay stable after that.
 
+2026-12-09
+
+- Full run: 15,993 items. 13,646 fetched, 1,170 failed with a reason, 1,177 pending with a retry time. 15,493 embedded, 15,993 placed, 80 regions.
+- Connections: 17,007 time, 7,907 link, 127,944 semantic.
+- The map loads in about 2.6 s on the local server with every item; 20 wheel zooms take 105 ms, 20 pan steps about 580 ms.
+- A corrupt cache file counts as missing and is fetched again.
+
 ## Rejected
 
 2026-12-01
@@ -108,4 +115,6 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - 63 rows carry midnight timestamps on six days of April 2022 (4, 5, 13, 14, 15, 16), each shared by 20 rows or fewer, so the placeholder rule counts them as real. They produce 408 of the 17,007 time connections. Treating every exact-midnight timestamp as a placeholder would remove them.
 - Dismissed `link` and `semantic` connections are dropped only on import; a later `ingest` or `place` restores them until the next import. The page hides them anyway.
 - `place` embeds from `.cache/pages`, so captured text is not embedded yet.
+- About 1,150 pending items failed live (403 or 404) and then got 429 from the Wayback Machine. They need a slower  pass.
+- Panning costs about 29 ms a step with every item; filtering visible items on each frame is the likely cause.
 - Untested: how CloudFront limits files to a session, how the extension's new tab carries it, how long about 3,900 transcripts take under rate limits, Lambda cold start.
