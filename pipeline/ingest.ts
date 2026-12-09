@@ -14,7 +14,7 @@ import { sampleIds } from './sample'
 import { writeSnapshot, type Waiting } from './snapshot'
 import { all, quote } from './tables'
 import { dayOfSnapshot, earliest } from './wayback'
-import { get } from './web'
+import { archiveAware } from './web'
 import { videoInfo } from './youtube'
 
 type Earliest = { timestamp?: string }
@@ -50,7 +50,7 @@ const subjects = items.filter((item) => chosen.has(item.id))
 const wayback = new Breaker(slow ? 40 : 6)
 const youtube = new Breaker(3)
 const deps: Deps = {
-  get,
+  get: archiveAware,
   videoInfo,
   pdfText,
   now: () => new Date(),
