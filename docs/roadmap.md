@@ -93,6 +93,8 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - Connections: 17,007 time, 7,907 link, 127,944 semantic.
 - The map loads in about 2.6 s on the local server with every item; 20 wheel zooms take 105 ms, 20 pan steps about 580 ms.
 - A corrupt cache file counts as missing and is fetched again.
+- archive.org answers Node's fetch with 429 but serves curl, so archive.org requests go through curl. A retry pass recovered 511 pages: 14,157 fetched, 1,424 failed with a reason, 412 pending.
+- `place` re-embeds an item when its page file is newer than its vector, and re-places it beside its new neighbours. Other items keep their spot.
 
 ## Rejected
 
@@ -115,6 +117,6 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - 63 rows carry midnight timestamps on six days of April 2022 (4, 5, 13, 14, 15, 16), each shared by 20 rows or fewer, so the placeholder rule counts them as real. They produce 408 of the 17,007 time connections. Treating every exact-midnight timestamp as a placeholder would remove them.
 - Dismissed `link` and `semantic` connections are dropped only on import; a later `ingest` or `place` restores them until the next import. The page hides them anyway.
 - `place` embeds from `.cache/pages`, so captured text is not embedded yet.
-- About 1,150 pending items failed live (403 or 404) and then got 429 from the Wayback Machine. They need a slower `--retry-pending` pass.
 - Panning costs about 29 ms a step with every item; filtering visible items on each frame is the likely cause.
+- About 20 failures are timeouts or dropped connections and could be retried.
 - Untested: how CloudFront limits files to a session, how the extension's new tab carries it, how long about 3,900 transcripts take under rate limits, Lambda cold start.

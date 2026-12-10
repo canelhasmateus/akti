@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, statSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DuckDBInstance } from '@duckdb/node-api'
 import { UMAP } from 'umap-js'
@@ -28,15 +28,19 @@ const items = (
 let embed: Embedder | undefined
 const matrix = new Int8Array(items.length * model.dims)
 let embedded = 0
+const moved = new Set<string>()
 const started = Date.now()
 for (const [row, item] of items.entries()) {
   const path = join(vectorDir, item.id + '.i8')
-  if (!existsSync(path)) {
+  const pageFile = join(cacheDir, 'pages', item.id + '.json.gz')
+  const stale = existsSync(path) && existsSync(pageFile) && statSync(pageFile).mtimeMs > statSync(path).mtimeMs
+  if (!existsSync(path) || stale) {
     embed ??= await embedder(model)
     const page = pages.read(item.id)
     const text = (page ? itemText(page) : '') || urlWords(item.url) || item.url
     const vector = (await embedItem(embed, model, text)) ?? new Float32Array(model.dims)
     writeFileSync(path, quantize(vector))
+    if (stale) moved.add(item.id)
     embedded++
     if (embedded % 100 === 0) console.log(`embedded ${embedded} (${row + 1}/${items.length}) in ${Math.round((Date.now() - started) / 1000)} s`)
   }
@@ -58,7 +62,7 @@ let regions: { id: number; label: string; x: number; y: number; r: number }[] = 
 const keep = !relayout && existsSync(file('positions.parquet')) && existsSync(file('regions.parquet'))
 if (keep) {
   for (const row of await all(connection, `select id, x, y, region from read_parquet(${quote(file('positions.parquet'))})`)) {
-    placed.set(String(row.id), { point: [Number(row.x), Number(row.y)], region: Number(row.region) })
+    if (!moved.has(String(row.id))) placed.set(String(row.id), { point: [Number(row.x), Number(row.y)], region: Number(row.region) })
   }
   regions = (await all(connection, `select id, label, x, y, r from read_parquet(${quote(file('regions.parquet'))}) order by id`)).map((row) => ({
     id: Number(row.id), label: String(row.label), x: Number(row.x), y: Number(row.y), r: Number(row.r)
