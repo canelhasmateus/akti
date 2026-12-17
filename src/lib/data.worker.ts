@@ -3,48 +3,13 @@
 // World at once, asks the server for the current ETags, and only downloads and decodes again when they changed.
 // Structured clone keeps the shared references inside a World (items, byId, placed) intact.
 import { buildEdges, buildWorld, fetchTable, packEdges, parseTable, readTables, type PackedEdges, type World } from './data'
+import { readCache, writeCache, type Cached } from './cache'
 import { appUrl } from './origin'
 
-type Ask = { id: number; full: boolean; warm?: boolean }
-type Cached = { tags: string; world: World; edges?: PackedEdges }
+// known: the page already read the cache itself (its tags, and whether it had edges); do not post it back.
+type Ask = { id: number; full: boolean; warm?: boolean; known?: { tags: string; edges: boolean } }
 
 const tables = (full: boolean) => (full ? ['map', 'regions', 'connections'] : ['map'])
-const version = 1
-
-function database(): Promise<IDBDatabase | undefined> {
-  return new Promise((resolve) => {
-    try {
-      const request = indexedDB.open('akti', version)
-      request.onupgradeneeded = () => request.result.createObjectStore('worlds')
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(undefined)
-    } catch {
-      resolve(undefined)
-    }
-  })
-}
-
-async function readCache(key: string): Promise<Cached | undefined> {
-  const db = await database()
-  if (!db) return undefined
-  return new Promise((resolve) => {
-    const request = db.transaction('worlds').objectStore('worlds').get(key)
-    request.onsuccess = () => resolve(request.result as Cached | undefined)
-    request.onerror = () => resolve(undefined)
-  })
-}
-
-async function writeCache(key: string, value: Cached): Promise<void> {
-  const db = await database()
-  if (!db) return
-  await new Promise<void>((resolve) => {
-    const transaction = db.transaction('worlds', 'readwrite')
-    transaction.objectStore('worlds').put(value, key)
-    transaction.oncomplete = () => resolve()
-    transaction.onerror = () => resolve()
-  })
-}
-
 /** One string that changes whenever any of the data files changes. */
 async function tagsOf(names: string[]): Promise<string> {
   const tags = await Promise.all(
@@ -70,20 +35,25 @@ self.onmessage = async (event: MessageEvent<Ask>) => {
   try {
     // Ask for the current ETags in parallel, but never make the cached world wait for them.
     const checking = tagsOf(tables(full)).catch(() => undefined)
-    const cached = await readCache(key).catch(() => undefined)
+    const known = event.data.known
+    const cached = known ? undefined : await readCache(key).catch(() => undefined)
     if (cached) {
       post({ id, world: cached.world })
       if (cached.edges) post({ id, edges: cached.edges })
     }
-    if (cached) {
+    const have = known ?? (cached ? { tags: cached.tags, edges: !!cached.edges } : undefined)
+    if (have) {
       const tags = await checking
       // Same files on the server (or the server is unreachable): the cache is current.
-      if (!tags || tags === cached.tags) {
+      if (!tags || tags === have.tags) {
         // The map was cached before its connections were ready (a short visit): fetch just those.
-        if (full && !cached.edges) {
-          const edges = packEdges(buildEdges(cached.world.byId, await parseTable(await fetchTable('connections'))))
-          await writeCache(key, { ...cached, edges })
-          post({ id, edges }, transfer(edges))
+        if (full && !have.edges) {
+          const stored = cached ?? (await readCache(key))
+          if (stored) {
+            const edges = packEdges(buildEdges(stored.world.byId, await parseTable(await fetchTable('connections'))))
+            await writeCache(key, { ...stored, edges })
+            post({ id, edges }, transfer(edges))
+          }
         }
         return post({ id, done: true })
       }
@@ -93,7 +63,7 @@ self.onmessage = async (event: MessageEvent<Ask>) => {
     const connections = full ? fetchTable('connections') : undefined
     connections?.catch(() => undefined)
     const world = { ...buildWorld(await readTables(full)), edges: new Map() }
-    post({ id, world, fresh: !!cached })
+    post({ id, world, fresh: !!have })
     // Store the world right away (a short first visit should still make the next one fast), then add the edges.
     const tags = (await checking) ?? ''
     await writeCache(key, { tags, world })

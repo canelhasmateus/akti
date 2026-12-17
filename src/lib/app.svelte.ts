@@ -1,6 +1,7 @@
 import { getEvents, postEvents, SignedOut } from './api'
 import { applyOverlay, buildEdges, buildWorld, fetchTable, parseTable, readTables, unpackEdges, type Item, type PackedEdges, type World } from './data'
 import { fold, stamp, type AktiEvent, type Draft, type Overlay } from './events'
+import { readCache } from './cache'
 import { appUrl } from './origin'
 import { buildIndex, type Doc } from './search'
 
@@ -84,15 +85,27 @@ class App {
   }
 
   /** Decode data in a worker so the page stays responsive; fall back to the main thread if workers are unavailable. */
-  private readWorld(full: boolean): Promise<World> {
+  private async readWorld(full: boolean): Promise<World> {
+    // Read the cached map here rather than waiting for a worker to start, read it and copy it back.
+    const cached = await readCache(full ? 'full' : 'cards').catch(() => undefined)
     let worker: Worker
     try {
       worker = new Worker(new URL('./data.worker.ts', import.meta.url), { type: 'module' })
     } catch {
-      return this.readWorldHere(full)
+      return cached?.world ?? this.readWorldHere(full)
+    }
+    const takeEdges = (edges: PackedEdges) => {
+      const lookup = unpackEdges(edges)
+      if (this.settledBase && this.base) this.base = { ...this.base, edges: lookup }
+      else this.waitingEdges = lookup
     }
     return new Promise<World>((resolve, reject) => {
       let settled = false
+      if (cached) {
+        settled = true
+        resolve(cached.world)
+        if (cached.edges) takeEdges(cached.edges)
+      }
       worker.onmessage = (event: MessageEvent<{ world?: World; edges?: PackedEdges; error?: string; done?: boolean; fresh?: boolean }>) => {
         const { world, edges, error, done } = event.data
         if (error) {
@@ -104,11 +117,8 @@ class App {
           // A newer world after the cached one: swap it in, keeping any edges until fresh ones arrive.
           else if (this.settledBase && this.base) this.base = { ...world, edges: this.base.edges }
           else this.waitingWorld = world
-        } else if (edges) {
-          const lookup = unpackEdges(edges)
-          if (this.settledBase && this.base) this.base = { ...this.base, edges: lookup }
-          else this.waitingEdges = lookup
-        } else if (done) worker.terminate()
+        } else if (edges) takeEdges(edges)
+        else if (done) worker.terminate()
       }
       worker.onerror = (event) => {
         worker.terminate()
@@ -118,7 +128,7 @@ class App {
           this.readWorldHere(full).then(resolve, reject)
         }
       }
-      worker.postMessage({ id: 0, full })
+      worker.postMessage({ id: 0, full, known: cached ? { tags: cached.tags, edges: !!cached.edges } : undefined })
     })
   }
 
