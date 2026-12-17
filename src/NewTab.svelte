@@ -24,6 +24,9 @@
   function read(): Shelf | undefined {
     try { return JSON.parse(localStorage.getItem(key) ?? '') } catch { return undefined }
   }
+  // Fill the screen: two full rows of queue picks and of old reads, for however many columns fit.
+  const columns = Math.max(1, Math.floor((Math.min(innerWidth, 1800) - 56 + 12) / (300 + 12)))
+  const rows = innerHeight > 1100 ? 3 : 2
   const fresh = $derived.by<Shelf | undefined>(() => {
     const world = app.world
     if (!world) return undefined
@@ -34,8 +37,8 @@
     }
     const queue = reviewQueue({ items, grades: app.overlay.grades, now })
     const due = [...queue.due, ...queue.fresh]
-    const picks = triagePicks({ items, snoozed: app.overlay.snoozed, now, count: 6, exclude: new Set(due) })
-    const random = randomPicks({ items: items.filter((item) => item.status !== 'Queue'), now, count: 6, exclude: new Set([...due, ...picks]) })
+    const picks = triagePicks({ items, snoozed: app.overlay.snoozed, now, count: Math.max(6, columns * rows), exclude: new Set(due) })
+    const random = randomPicks({ items: items.filter((item) => item.status !== 'Queue'), now, count: Math.max(6, columns * rows), exclude: new Set([...due, ...picks]) })
     return { due: due.flatMap(toCard), queue: picks.flatMap(toCard), random: random.flatMap(toCard), day: now.toDateString() }
   })
   const shelf = $derived(fresh ?? saved)
@@ -97,7 +100,7 @@
   </div>
 {/snippet}
 
-<div class="page">
+<div class="page wide">
   <header>
     <Nav current="home" due={shelf ? visible(shelf.due).length : undefined} />
     <div class="search" role="search" onfocusin={() => void load()}>
@@ -144,6 +147,7 @@
 <Toast />
 
 <style>
+  .wide { max-width: 1800px; }
   header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
   .search { flex: 1; min-width: 260px; max-width: 560px; margin-left: auto; }
   section { margin-top: 28px; }

@@ -203,7 +203,7 @@
 <Toast />
 
 <style>
-  .column { max-width: 760px; margin: 18px auto 0; }
+  .column { max-width: 960px; margin: 18px auto 0; }
   a { color: var(--accent); }
   .muted { color: var(--muted); }
   .progress { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin-bottom: 10px; }
