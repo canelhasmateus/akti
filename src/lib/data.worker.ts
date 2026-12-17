@@ -1,0 +1,91 @@
+// Downloads and decodes the parquet tables and builds the World off the main thread.
+// The decoded World is cached in IndexedDB under the data files' ETags: a repeat visit posts the cached
+// World at once, asks the server for the current ETags, and only downloads and decodes again when they changed.
+// Structured clone keeps the shared references inside a World (items, byId, placed) intact.
+import { buildEdges, buildWorld, fetchTable, packEdges, parseTable, readTables, type PackedEdges, type World } from './data'
+import { appUrl } from './origin'
+
+type Ask = { id: number; full: boolean }
+type Cached = { tags: string; world: World; edges?: PackedEdges }
+
+const tables = (full: boolean) => (full ? ['items', 'pages', 'positions', 'regions', 'connections'] : ['items', 'pages', 'positions'])
+const version = 1
+
+function database(): Promise<IDBDatabase | undefined> {
+  return new Promise((resolve) => {
+    try {
+      const request = indexedDB.open('akti', version)
+      request.onupgradeneeded = () => request.result.createObjectStore('worlds')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => resolve(undefined)
+    } catch {
+      resolve(undefined)
+    }
+  })
+}
+
+async function readCache(key: string): Promise<Cached | undefined> {
+  const db = await database()
+  if (!db) return undefined
+  return new Promise((resolve) => {
+    const request = db.transaction('worlds').objectStore('worlds').get(key)
+    request.onsuccess = () => resolve(request.result as Cached | undefined)
+    request.onerror = () => resolve(undefined)
+  })
+}
+
+async function writeCache(key: string, value: Cached): Promise<void> {
+  const db = await database()
+  if (!db) return
+  await new Promise<void>((resolve) => {
+    const transaction = db.transaction('worlds', 'readwrite')
+    transaction.objectStore('worlds').put(value, key)
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => resolve()
+  })
+}
+
+/** One string that changes whenever any of the data files changes. */
+async function tagsOf(names: string[]): Promise<string> {
+  const tags = await Promise.all(
+    names.map(async (name) => {
+      const response = await fetch(appUrl(`/data/${name}.parquet`), { method: 'HEAD', credentials: 'include', cache: 'no-cache' })
+      if (response.status === 404) return `${name}:none`
+      if (!response.ok) throw new Error(`${name}: ${response.status}`)
+      return `${name}:${response.headers.get('etag') ?? response.headers.get('last-modified') ?? response.headers.get('content-length')}`
+    })
+  )
+  return tags.join('|')
+}
+
+function transfer(edges: PackedEdges): Transferable[] {
+  return [edges.offsets.buffer, edges.scores.buffer, edges.others.buffer, edges.types.buffer, edges.out.buffer]
+}
+
+self.onmessage = async (event: MessageEvent<Ask>) => {
+  const { id, full } = event.data
+  const key = full ? 'full' : 'cards'
+  try {
+    const [cached, tags] = await Promise.all([readCache(key).catch(() => undefined), tagsOf(tables(full)).catch(() => undefined)])
+    if (cached) {
+      self.postMessage({ id, world: cached.world })
+      if (cached.edges) self.postMessage({ id, edges: cached.edges })
+      // Same files on the server (or the server is unreachable): the cache is current.
+      if (!tags || tags === cached.tags) return self.postMessage({ id, done: true })
+    }
+    // Start the connections download right away; decode it only after the world has been sent.
+    const connections = full ? fetchTable('connections') : undefined
+    connections?.catch(() => undefined)
+    const world = { ...buildWorld(await readTables(full)), edges: new Map() }
+    self.postMessage({ id, world, fresh: !!cached })
+    let edges: PackedEdges | undefined
+    if (connections) {
+      edges = packEdges(buildEdges(world.byId, await parseTable(await connections)))
+      await writeCache(key, { tags: tags ?? '', world, edges })
+      self.postMessage({ id, edges }, { transfer: transfer(edges) })
+    } else await writeCache(key, { tags: tags ?? '', world })
+    self.postMessage({ id, done: true })
+  } catch (failure) {
+    self.postMessage({ id, error: failure instanceof Error ? failure.message : String(failure) })
+  }
+}

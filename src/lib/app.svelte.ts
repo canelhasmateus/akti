@@ -1,5 +1,5 @@
 import { getEvents, postEvents, SignedOut } from './api'
-import { applyOverlay, buildEdges, buildWorld, fetchTable, parseTable, readTables, type Item, type World } from './data'
+import { applyOverlay, buildEdges, buildWorld, fetchTable, parseTable, readTables, unpackEdges, type Item, type PackedEdges, type World } from './data'
 import { fold, stamp, type AktiEvent, type Draft, type Overlay } from './events'
 import { appUrl } from './origin'
 import { buildIndex, type Doc } from './search'
@@ -29,12 +29,14 @@ class App {
   async load(full = true): Promise<void> {
     this.loading = true
     try {
-      // Download connections alongside everything else, but decode them only after the first paint.
-      const connections = full ? fetchTable('connections') : undefined
-      connections?.catch(() => undefined)
-      const [tables, events] = await Promise.all([readTables(full), this.readEvents()])
-      this.base = buildWorld(tables)
-      if (connections) void this.addEdges(connections)
+      this.settledBase = false
+      const [world, events] = await Promise.all([this.readWorld(full), this.readEvents()])
+      // The worker may have sent a newer world or the edges while events were still loading.
+      const latest = this.waitingWorld ?? world
+      this.base = this.waitingEdges ? { ...latest, edges: this.waitingEdges } : latest
+      this.waitingWorld = undefined
+      this.waitingEdges = undefined
+      this.settledBase = true
       this.events = events
       this.error = ''
     } catch (failure) {
@@ -42,6 +44,53 @@ class App {
     } finally {
       this.loading = false
     }
+  }
+
+  /** Decode data in a worker so the page stays responsive; fall back to the main thread if workers are unavailable. */
+  private readWorld(full: boolean): Promise<World> {
+    let worker: Worker
+    try {
+      worker = new Worker(new URL('./data.worker.ts', import.meta.url), { type: 'module' })
+    } catch {
+      return this.readWorldHere(full)
+    }
+    return new Promise<World>((resolve, reject) => {
+      let settled = false
+      worker.onmessage = (event: MessageEvent<{ world?: World; edges?: PackedEdges; error?: string; done?: boolean; fresh?: boolean }>) => {
+        const { world, edges, error, done } = event.data
+        if (error) {
+          worker.terminate()
+          if (!settled) { settled = true; reject(new Error(error)) }
+          else console.warn('data refresh failed', error)
+        } else if (world) {
+          if (!settled) { settled = true; resolve(world) }
+          // A newer world after the cached one: swap it in, keeping any edges until fresh ones arrive.
+          else if (this.settledBase && this.base) this.base = { ...world, edges: this.base.edges }
+          else this.waitingWorld = world
+        } else if (edges) {
+          const lookup = unpackEdges(edges)
+          if (this.settledBase && this.base) this.base = { ...this.base, edges: lookup }
+          else this.waitingEdges = lookup
+        } else if (done) worker.terminate()
+      }
+      worker.onerror = (event) => {
+        worker.terminate()
+        if (!settled) {
+          settled = true
+          console.warn('data worker failed, decoding here', event.message)
+          this.readWorldHere(full).then(resolve, reject)
+        }
+      }
+      worker.postMessage({ id: 0, full })
+    })
+  }
+
+  private async readWorldHere(full: boolean): Promise<World> {
+    const connections = full ? fetchTable('connections') : undefined
+    connections?.catch(() => undefined)
+    const world = buildWorld(await readTables(full))
+    if (connections) void this.addEdges(connections)
+    return world
   }
 
   private async addEdges(bytes: Promise<ArrayBuffer | undefined>): Promise<void> {
@@ -71,6 +120,59 @@ class App {
     }
   }
 
+  private settledBase = false
+  private waitingWorld: World | undefined
+  private waitingEdges: World['edges'] | undefined
+
+  toast = $state<{ text: string; undo?: () => void; id: number }>()
+  private toastTimer = 0
+  private pending = new Map<number, { events: AktiEvent[]; timer: number }>()
+  private nextPending = 0
+
+  say(text: string, undo?: () => void, ms = 6000): void {
+    clearTimeout(this.toastTimer)
+    const id = Date.now()
+    this.toast = { text, undo, id }
+    this.toastTimer = window.setTimeout(() => { if (this.toast?.id === id) this.toast = undefined }, ms)
+  }
+
+  /** Apply drafts now, save them after a short window, and offer Undo in a toast meanwhile. */
+  later(text: string, ...drafts: Draft[]): void {
+    const mine = drafts.map((draft) => stamp(draft))
+    const ids = new Set(mine.map((event) => event.id))
+    this.events = [...this.events, ...mine]
+    const key = this.nextPending++
+    const timer = window.setTimeout(() => void this.commit(key), 6000)
+    this.pending.set(key, { events: mine, timer })
+    this.say(text, () => {
+      const waiting = this.pending.get(key)
+      if (!waiting) return
+      clearTimeout(waiting.timer)
+      this.pending.delete(key)
+      this.events = this.events.filter((event) => !ids.has(event.id))
+      this.toast = undefined
+    })
+  }
+
+  private async commit(key: number, keepalive = false): Promise<void> {
+    const waiting = this.pending.get(key)
+    if (!waiting) return
+    clearTimeout(waiting.timer)
+    this.pending.delete(key)
+    try {
+      await postEvents(waiting.events, keepalive)
+    } catch (failure) {
+      const ids = new Set(waiting.events.map((event) => event.id))
+      this.events = this.events.filter((event) => !ids.has(event.id))
+      this.error = 'not saved: ' + (failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  /** Save anything still inside its undo window (called when the page is going away). */
+  flush(): void {
+    for (const key of [...this.pending.keys()]) void this.commit(key, true)
+  }
+
   async send(...drafts: Draft[]): Promise<boolean> {
     const mine = drafts.map((draft) => stamp(draft))
     const ids = new Set(mine.map((event) => event.id))
@@ -92,3 +194,4 @@ class App {
 }
 
 export const app = new App()
+if (typeof window !== 'undefined') addEventListener('pagehide', () => app.flush())

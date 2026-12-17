@@ -52,3 +52,16 @@ describe('regionLabels', () => {
     expect(labels).toEqual(['rust · compiler', 'bayesian · data', 'lonely · title'])
   })
 })
+
+describe('regionLabels cleanup', () => {
+  it('gives every region a different label and ignores failed-page titles', () => {
+    const labels = regionLabels([
+      ['Neural networks for learning', 'Learning neural nets', 'Neural learning tricks', 'Deep learning neural'],
+      ['Learning with neural models', 'Neural learning again', 'More neural learning', 'Neural learning basics'],
+      ['Redirecting…', 'Redirect', 'Bayes rule', 'Bayesian thinking', 'Bayes and Bayesian priors']
+    ])
+    expect(new Set(labels).size).toBe(3)
+    expect(labels[2]).not.toContain('redirect')
+    expect(labels[2]).not.toMatch(/bayes · bayesian|bayesian · bayes/)
+  })
+})

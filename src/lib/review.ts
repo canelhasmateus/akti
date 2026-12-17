@@ -187,3 +187,22 @@ export function randomPicks(input: { items: ReviewItem[]; now: Date; count: numb
     .slice(0, Math.max(0, input.count))
     .map((item) => item.id)
 }
+
+/** When each grade would bring the item back, for showing on the grade buttons. */
+export function preview(history: GradeEntry[], now: Date): Record<Grade, Date | undefined> {
+  const at = now.toISOString()
+  const next = (grade: Exclude<Grade, 'retire'>) => schedule([...history, { at, grade }])?.due
+  return { forgot: next('forgot'), vague: next('vague'), clear: next('clear'), retire: undefined }
+}
+
+/** "tomorrow", "4 days", "3 weeks", "5 months", "2 years". */
+export function interval(due: Date | undefined, now: Date): string {
+  if (!due) return 'never'
+  const days = Math.max(0, Math.round((due.getTime() - now.getTime()) / 86_400_000))
+  if (days <= 1) return days === 0 ? 'today' : 'tomorrow'
+  if (days < 14) return `${days} days`
+  if (days < 60) return `${Math.round(days / 7)} weeks`
+  if (days < 365) return `${Math.round(days / 30.4)} months`
+  const years = days / 365
+  return `${years < 10 ? years.toFixed(1).replace(/\.0$/, '') : Math.round(years)} years`
+}

@@ -4,7 +4,8 @@ const stop = new Set(
   ('the and for with from that this your you are how why what when can use using into not all its our has have was will one two new more than ' +
     'part via about get out but who their they them his her over under vs introduction intro guide tutorial video talk blog post github home page ' +
     'www com org pdf youtube medium part episode lecture chapter best top way ways things make made making work works does did doing just like ' +
-    'towardsdatascience watch towards science engineering first last need know should could would there here were been being every most some any')
+    'towardsdatascience watch towards science engineering first last need know should could would there here were been being every most some any ' +
+    'redirect redirecting moved found error denied forbidden attention required moment loading untitled login sign welcome index')
     .split(' ')
 )
 
@@ -71,25 +72,54 @@ export function placeBeside(neighbours: { point: Point; score: number }[], jitte
   return [centre[0] + jitter[0] * reach, centre[1] + jitter[1] * reach]
 }
 
+// Titles of pages that failed to load say nothing about the topic.
+const junkTitle = /^(redirect|redirecting|moved|301|302|404|not found|page not found|access denied|just a moment|attention required|error|untitled|loading|sign in|log in)\b/i
+
+/** Names each region by the words its titles share and other regions lack. Labels are unique, and never pair a word with its own variant. */
 export function regionLabels(titles: string[][], most = 2): string[] {
-  const counts = titles.map((group) => {
+  const clean = titles.map((group) => group.filter((title) => !junkTitle.test(title.trim())))
+  const counts = clean.map((group) => {
     const count = new Map<string, number>()
     for (const title of group) for (const word of new Set(wordsOf(title))) count.set(word, (count.get(word) ?? 0) + 1)
     return count
   })
   const everywhere = new Map<string, number>()
   for (const count of counts) for (const [word, uses] of count) everywhere.set(word, (everywhere.get(word) ?? 0) + uses)
-  const total = titles.reduce((sum, group) => sum + group.length, 0)
-  return counts.map((count, index) => {
-    const size = titles[index].length
+  const total = clean.reduce((sum, group) => sum + group.length, 0)
+  const ranked = counts.map((count, index) => {
+    const size = clean[index].length
     const least = size > 3 ? 2 : 1
-    const scored = [...count.entries()]
+    return [...count.entries()]
       .filter(([, uses]) => uses >= least)
       .map(([word, uses]) => [word, uses * Math.log(uses / size / (everywhere.get(word)! / total))] as const)
       .filter(([, score]) => score > 0)
       .sort((one, other) => other[1] - one[1] || (one[0] < other[0] ? -1 : 1))
-    return scored.slice(0, most).map(([word]) => word).join(' · ')
+      .map(([word]) => word)
   })
+  const used = new Set<string>()
+  const labels = new Array<string>(titles.length).fill('')
+  // Bigger regions choose first, so they get the most telling words.
+  const order = clean.map((group, index) => ({ index, size: group.length })).sort((one, other) => other.size - one.size || one.index - other.index)
+  for (const { index } of order) {
+    const words = ranked[index]
+    const picked: string[] = []
+    for (const word of words) {
+      if (picked.length === most) break
+      if (picked.some((other) => sameStem(other, word))) continue
+      const trial = [...picked, word]
+      if (trial.length === most && used.has([...trial].sort().join('|'))) continue
+      picked.push(word)
+    }
+    if (picked.length === 0) continue
+    used.add([...picked].sort().join('|'))
+    labels[index] = picked.join(' · ')
+  }
+  return labels
+}
+
+function sameStem(one: string, other: string): boolean {
+  const length = Math.min(one.length, other.length, 4)
+  return length >= 4 && one.slice(0, length) === other.slice(0, length)
 }
 
 function wordsOf(title: string): string[] {

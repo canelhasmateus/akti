@@ -1,20 +1,25 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { app } from './lib/app.svelte'
+  import { ago } from './lib/look'
   import { appUrl } from './lib/origin'
   import { randomPicks, reviewQueue, triagePicks, type ReviewItem } from './lib/review'
+  import Nav from './Nav.svelte'
+  import Search from './Search.svelte'
   import Thumb from './Thumb.svelte'
+  import Toast from './Toast.svelte'
 
-  type Card = { id: string; url: string; title: string; host: string; image?: string }
+  type Card = { id: string; url: string; title: string; host: string; image?: string; saved?: number }
   type Shelf = { due: Card[]; queue: Card[]; random: Card[]; day: string; at?: number }
 
-  // onshelf runs after the shelf is on screen (the extension snapshots it for an instant next paint).
-  let { onshelf }: { onshelf?: () => void } = $props()
-  // A new tab should never compete with the address bar: refresh data at most this often, and only when idle.
+  // onshelf runs after the shelf is on screen (main.ts snapshots it for an instant next paint).
+  let { onshelf, typed = '' }: { onshelf?: () => void; typed?: string } = $props()
+  // A new tab should never compete with typing: refresh data at most this often, and only when idle.
   const refreshEvery = 3 * 60_000
   const key = 'akti.newtab'
   const now = new Date()
   let saved = $state<Shelf | undefined>(read())
+  let hidden = $state(new Set<string>())
 
   function read(): Shelf | undefined {
     try { return JSON.parse(localStorage.getItem(key) ?? '') } catch { return undefined }
@@ -25,70 +30,140 @@
     const items: ReviewItem[] = world.items.map((item) => ({ id: item.id, status: item.status, region: item.region }))
     const toCard = (id: string): Card[] => {
       const item = world.byId.get(id)
-      return item ? [{ id, url: item.url, title: item.title, host: item.host, image: item.image }] : []
+      return item ? [{ id, url: item.url, title: item.title, host: item.host, image: item.image, saved: item.savedAt }] : []
     }
     const queue = reviewQueue({ items, grades: app.overlay.grades, now })
     const due = [...queue.due, ...queue.fresh]
     const picks = triagePicks({ items, snoozed: app.overlay.snoozed, now, count: 6, exclude: new Set(due) })
-    const random = randomPicks({ items: items.filter((item) => item.status !== 'Queue'), now, count: 4, exclude: new Set([...due, ...picks]) })
+    const random = randomPicks({ items: items.filter((item) => item.status !== 'Queue'), now, count: 6, exclude: new Set([...due, ...picks]) })
     return { due: due.flatMap(toCard), queue: picks.flatMap(toCard), random: random.flatMap(toCard), day: now.toDateString() }
   })
   const shelf = $derived(fresh ?? saved)
+  const visible = (cards: Card[]) => cards.filter((card) => !hidden.has(card.id))
   $effect(() => { if (fresh) localStorage.setItem(key, JSON.stringify({ ...fresh, at: Date.now() })) })
   $effect(() => { if (shelf) onshelf?.() })
+
+  let loading: Promise<void> | undefined
+  function load(): Promise<void> {
+    loading ??= app.load(false)
+    return loading
+  }
+
+  function triage(card: Card, action: 'done' | 'later' | 'drop') {
+    hidden = new Set([...hidden, card.id])
+    const restore = () => { hidden = new Set([...hidden].filter((id) => id !== card.id)) }
+    const short = card.title.length > 40 ? card.title.slice(0, 40) + '…' : card.title
+    if (action === 'later') app.later(`Snoozed for 30 days: ${short}`, { type: 'snooze', item: card.id, until: new Date(Date.now() + 30 * 86400_000).toISOString() })
+    else app.later(`${action === 'done' ? 'Marked done' : 'Dropped'}: ${short}`, { type: 'set_status', item: card.id, kind: action === 'done' ? 'Done' : 'Bad' })
+    const undo = app.toast?.undo
+    if (app.toast && undo) app.toast = { ...app.toast, undo: () => { undo(); restore() } }
+  }
+
+  function open(id: string) {
+    const item = app.item(id)
+    if (item) location.href = item.url
+  }
+
   onMount(() => {
+    document.title = 'Akti'
     const current = saved && saved.day === now.toDateString() && Date.now() - (saved.at ?? 0) < refreshEvery
     if (current) return
-    if (!saved) return void app.load(false)
+    if (!saved) return void load()
     const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200))
-    const handle = idle(() => void app.load(false), { timeout: 2000 })
+    const handle = idle(() => void load(), { timeout: 2000 })
     return () => (window.cancelIdleCallback ?? clearTimeout)(handle)
   })
 </script>
 
-{#snippet list(title: string, cards: Card[])}
-  {#if cards.length}
-    <h2>{title}</h2>
-    <div class="grid">
-      {#each cards as card (card.id)}
-        <div class="card">
-          <a class="open" href={card.url}>
-            <Thumb image={card.image} host={card.host} size={44} />
-            <span><span class="title">{card.title}</span><span class="host">{card.host}</span></span>
-          </a>
-          <a class="map" href={appUrl(`/map?focus=${card.id}`)} title="Show on the map">→</a>
-        </div>
-      {/each}
-    </div>
-  {/if}
+{#snippet cardView(card: Card, actions: boolean, href = card.url)}
+  <div class="card">
+    <a class="open" {href}>
+      <Thumb image={card.image} host={card.host} size={44} />
+      <span class="words">
+        <span class="title">{card.title}</span>
+        <span class="host">{card.host}{#if card.saved}<span class="dot">·</span>saved {ago(card.saved)}{/if}</span>
+      </span>
+    </a>
+    <span class="tools">
+      {#if actions}
+        <button onclick={() => triage(card, 'done')} title="I read it">Done</button>
+        <button onclick={() => triage(card, 'later')} title="Hide for 30 days">Later</button>
+        <button onclick={() => triage(card, 'drop')} title="Not interested">Drop</button>
+      {/if}
+      <a href={appUrl(`/map?focus=${card.id}`)} title="Show on the map" aria-label="Show {card.title} on the map">Map</a>
+    </span>
+  </div>
 {/snippet}
 
-<main>
-  <nav><strong>Akti</strong> <a href={appUrl('/map')}>Map</a> <a href={appUrl('/review')}>Review{shelf?.due.length ? ` (${shelf.due.length})` : ''}</a></nav>
+<div class="page">
+  <header>
+    <Nav current="home" due={shelf ? visible(shelf.due).length : undefined} />
+    <div class="search" role="search" onfocusin={() => void load()}>
+      <Search onpick={open} autofocus initial={typed} placeholder="Search your library" />
+    </div>
+  </header>
+
   {#if shelf}
-    {@render list('Due for review', shelf.due)}
-    {@render list('From the queue', shelf.queue)}
-    {@render list('Something old', shelf.random)}
+    {#if visible(shelf.due).length}
+      <section>
+        <div class="head">
+          <h2>Due for review</h2>
+          <a class="btn primary" href={appUrl('/review')}>Start review <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="grid">
+          {#each visible(shelf.due) as card (card.id)}{@render cardView(card, false, appUrl(`/review?item=${card.id}`))}{/each}
+        </div>
+      </section>
+    {/if}
+    {#if visible(shelf.queue).length}
+      <section>
+        <div class="head"><h2>From your queue</h2><span class="hint">one per topic, new picks every day</span></div>
+        <div class="grid">
+          {#each visible(shelf.queue) as card (card.id)}{@render cardView(card, true)}{/each}
+        </div>
+      </section>
+    {/if}
+    {#if visible(shelf.random).length}
+      <section>
+        <div class="head"><h2>Something you read before</h2></div>
+        <div class="grid">
+          {#each visible(shelf.random) as card (card.id)}{@render cardView(card, false)}{/each}
+        </div>
+      </section>
+    {/if}
   {:else if app.error}
     <p class="muted">{app.error}</p>
   {:else}
-    <p class="muted">loading…</p>
+    <div class="grid skeleton" aria-label="Loading">{#each Array(9) as _}<div class="card"></div>{/each}</div>
   {/if}
-</main>
+</div>
+<Toast />
 
 <style>
-  main { max-width: 980px; margin: 0 auto; padding: 32px 24px; }
-  nav { display: flex; gap: 18px; align-items: baseline; margin-bottom: 12px; }
-  nav a { color: var(--accent); text-decoration: none; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 26px 0 10px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
-  .card { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .card:hover { border-color: var(--accent); }
-  .open { flex: 1; display: flex; gap: 10px; padding: 10px; text-decoration: none; color: var(--text); min-width: 0; }
-  .open > span { display: flex; flex-direction: column; min-width: 0; }
-  .title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; font-size: 14px; }
-  .host { color: var(--muted); font-size: 12px; }
-  .map { padding: 10px; color: var(--faint); text-decoration: none; align-self: center; }
-  .map:hover { color: var(--accent); }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+  .search { flex: 1; min-width: 260px; max-width: 560px; margin-left: auto; }
+  section { margin-top: 28px; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; min-height: 32px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0; font-weight: 600; }
+  .head .btn { margin-left: auto; font-size: 13px; padding: 5px 12px; }
+  .hint { color: var(--faint); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .card { position: relative; display: flex; align-items: stretch; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 66px; transition: border-color 0.12s; }
+  .card:hover, .card:focus-within { border-color: #474d5a; }
+  .open { flex: 1; display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-decoration: none; color: var(--text); min-width: 0; }
+  .words { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; font-size: 14px; line-height: 1.3; }
+  .host { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dot { margin: 0 5px; color: var(--faint); }
+  .tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity 0.12s; }
+  .card:hover .tools, .card:focus-within .tools { opacity: 1; }
+  .tools button, .tools a { font-size: 12px; background: #262a33; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 2px 8px; text-decoration: none; }
+  .tools button:hover, .tools a:hover { border-color: var(--accent); }
+  @media (hover: none) {
+    .card { flex-wrap: wrap; }
+    .tools { position: static; opacity: 1; width: 100%; justify-content: flex-end; padding: 0 10px 10px; box-sizing: border-box; }
+  }
+  .skeleton .card { min-height: 66px; animation: pulse 1.2s ease-in-out infinite alternate; }
+  @keyframes pulse { from { opacity: 0.45 } to { opacity: 0.8 } }
   .muted { color: var(--muted); }
 </style>

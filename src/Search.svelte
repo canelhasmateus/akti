@@ -8,7 +8,25 @@
   import { keywordHits, meaningHits, mergeHits, type Found } from './lib/search'
   import Thumb from './Thumb.svelte'
 
-  let { onpick, initial = '', initialStatus = 'any' }: { onpick: (id: string) => void; initial?: string; initialStatus?: string } = $props()
+  let {
+    onpick,
+    onhits,
+    initial = '',
+    initialStatus = 'any',
+    autofocus = false,
+    shortcut = false,
+    compact = false,
+    placeholder = 'Search titles, sites, notes, or by meaning'
+  }: {
+    onpick: (id: string) => void
+    onhits?: (ids: string[]) => void
+    initial?: string
+    initialStatus?: string
+    autofocus?: boolean
+    shortcut?: boolean
+    compact?: boolean
+    placeholder?: string
+  } = $props()
 
   let query = $state(initial)
   let status = $state(initialStatus)
@@ -17,6 +35,7 @@
   let meaning = $state.raw<{ query: string; status: string; hits: Found[] }>()
   let meaningState = $state<'idle' | 'loading' | 'failed'>('idle')
   let input: HTMLInputElement
+  let box: HTMLDivElement
   let vectors: Promise<Int8Array> | undefined
 
   const keep = $derived.by(() => {
@@ -62,6 +81,28 @@
     hits
     cursor = 0
   })
+  $effect(() => {
+    onhits?.(query.trim() ? hits.map((hit) => hit.id) : [])
+  })
+
+  // Only statuses that are actually used, with how many items carry each.
+  const used = $derived.by(() => {
+    const counts = new Map<string, number>()
+    for (const item of app.world?.items ?? []) counts.set(item.status, (counts.get(item.status) ?? 0) + 1)
+    return kinds.filter((kind) => counts.has(kind)).map((kind) => ({ kind, count: counts.get(kind)! }))
+  })
+
+  function global(event: KeyboardEvent) {
+    if (!shortcut || event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+    const target = event.target as HTMLElement | null
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+    event.preventDefault()
+    focus()
+  }
+
+  $effect(() => {
+    if (autofocus) input.focus({ preventScroll: true })
+  })
 
   function pick(id: string) {
     open = false
@@ -74,10 +115,14 @@
     else if (event.key === 'ArrowUp') cursor = Math.max(cursor - 1, 0)
     else if (event.key === 'Enter' && hits[cursor]) pick(hits[cursor].id)
     else if (event.key === 'Escape') {
-      open = false
-      input.blur()
+      if (query) query = ''
+      else {
+        open = false
+        input.blur()
+      }
     } else return
     event.preventDefault()
+    event.stopPropagation()
   }
 
   export function focus() {
@@ -86,29 +131,34 @@
   }
 </script>
 
-<div class="search" class:open={open && query.trim() !== ''}>
+<svelte:window onkeydown={global} />
+<div class="search" class:open={open && query.trim() !== ''} bind:this={box}
+  onfocusout={(event) => { if (!box.contains(event.relatedTarget as Node | null)) open = false }}>
   <div class="box">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5 21 21" /></svg>
     <input
       bind:this={input}
       bind:value={query}
-      placeholder="Search titles, domains, comments, or by meaning"
+      {placeholder}
+      aria-label={placeholder}
       spellcheck="false"
+      autocomplete="off"
       onfocus={() => (open = true)}
       oninput={() => (open = true)}
       onkeydown={onkey}
     />
+    {#if shortcut && !query}<kbd aria-hidden="true">/</kbd>{/if}
     <select bind:value={status} aria-label="Filter by status">
       <option value="any">any status</option>
       <option value="read">read</option>
       <option value="unread">not read</option>
-      {#each kinds as kind}
-        <option value={kind}>{kind}</option>
+      {#each used as entry (entry.kind)}
+        <option value={entry.kind}>{entry.kind} ({entry.count})</option>
       {/each}
     </select>
   </div>
   {#if open && query.trim() !== ''}
-    <ul class="results">
+    <ul class="results" class:compact>
       {#each hits as hit, index (hit.id)}
         {@const item = app.item(hit.id)}
         {#if item}
@@ -126,7 +176,9 @@
           </li>
         {/if}
       {/each}
-      {#if hits.length === 0 && meaningState !== 'loading'}
+      {#if !app.world}
+        <li class="note">Loading your library…</li>
+      {:else if hits.length === 0 && meaningState !== 'loading'}
         <li class="note">Nothing found.</li>
       {/if}
       {#if meaningState === 'loading'}
@@ -195,6 +247,10 @@
     border-top: 1px solid var(--line);
     max-height: min(70vh, 640px);
     overflow-y: auto;
+  }
+
+  .results.compact {
+    max-height: min(42vh, 380px);
   }
 
   .results button {

@@ -33,6 +33,67 @@ export type Item = {
 export type Placed = Item & { x: number; y: number }
 export type Region = { id: number; label: string; x: number; y: number; r: number; items: number }
 export type Edge = { other: string; type: ConnectionType; score: number; out: boolean }
+/** What the app needs from the connection graph: the edges of one item, and whether any are loaded. */
+export type EdgeLookup = { get(id: string): Edge[] | undefined; readonly size: number }
+
+/** Connections in compressed-row form, cheap to post from a worker (typed arrays transfer without copying). */
+export type PackedEdges = { ids: string[]; offsets: Int32Array; others: Int32Array; types: Uint8Array; scores: Float32Array; out: Uint8Array }
+
+export function packEdges(edges: Map<string, Edge[]>): PackedEdges {
+  const ids = [...edges.keys()]
+  const index = new Map<string, number>()
+  const order: string[] = []
+  const slot = (id: string) => {
+    let at = index.get(id)
+    if (at === undefined) { at = order.length; index.set(id, at); order.push(id) }
+    return at
+  }
+  for (const id of ids) slot(id)
+  let total = 0
+  for (const list of edges.values()) total += list.length
+  const offsets = new Int32Array(ids.length + 1)
+  const others = new Int32Array(total)
+  const types = new Uint8Array(total)
+  const scores = new Float32Array(total)
+  const out = new Uint8Array(total)
+  let at = 0
+  ids.forEach((id, row) => {
+    offsets[row] = at
+    for (const edge of edges.get(id)!) {
+      others[at] = slot(edge.other)
+      types[at] = connectionTypes.indexOf(edge.type)
+      scores[at] = edge.score
+      out[at] = edge.out ? 1 : 0
+      at++
+    }
+  })
+  offsets[ids.length] = at
+  return { ids: order, offsets, others, types, scores, out }
+}
+
+/** Reads packed edges, expanding one item's list only when it is asked for. */
+export function unpackEdges(packed: PackedEdges): EdgeLookup {
+  const rows = new Map<string, number>()
+  const listed = packed.offsets.length - 1
+  for (let row = 0; row < listed; row++) rows.set(packed.ids[row], row)
+  const cache = new Map<string, Edge[]>()
+  return {
+    size: listed,
+    get(id) {
+      const cached = cache.get(id)
+      if (cached) return cached
+      const row = rows.get(id)
+      if (row === undefined) return undefined
+      const list: Edge[] = []
+      for (let at = packed.offsets[row]; at < packed.offsets[row + 1]; at++) {
+        list.push({ other: packed.ids[packed.others[at]], type: connectionTypes[packed.types[at]], score: packed.scores[at], out: packed.out[at] === 1 })
+      }
+      cache.set(id, list)
+      return list
+    }
+  }
+}
+
 export type Bounds = { minX: number; minY: number; maxX: number; maxY: number }
 
 export type World = {
@@ -41,7 +102,7 @@ export type World = {
   placed: Placed[]
   byRow: (Item | undefined)[]
   regions: Region[]
-  edges: Map<string, Edge[]>
+  edges: EdgeLookup
   bounds: Bounds
   spacing: number
 }

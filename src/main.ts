@@ -8,7 +8,10 @@ const path = location.pathname.replace(/\/+$/, '')
 const target = document.getElementById('app')!
 
 function app() {
-  if (path === '/map') return mount(Map, { target })
+  if (path === '/map') {
+    document.body.classList.add('fixed')
+    return mount(Map, { target })
+  }
   if (path === '/review') return mount(Review, { target })
   // index.html may have painted a snapshot of the home page already; the first render replaces it with the same shelf.
   const build = document.querySelector<HTMLScriptElement>('script[type=module][src]')?.src ?? ''
@@ -17,12 +20,16 @@ function app() {
     clearTimeout(timer)
     timer = window.setTimeout(() => {
       try {
-        localStorage.setItem('akti.home.snapshot', JSON.stringify({ build, day: new Date().toDateString(), html: target.innerHTML }))
+        const copy = target.cloneNode(true) as HTMLElement
+        copy.querySelectorAll('.toast').forEach((node) => node.remove())
+        localStorage.setItem('akti.home.snapshot', JSON.stringify({ build, day: new Date().toDateString(), html: copy.innerHTML }))
       } catch {}
     }, 300)
   }
+  // Anything typed into the snapshot's search box before the bundle ran carries over.
+  const typed = target.querySelector('input')?.value ?? ''
   target.replaceChildren()
-  return mount(NewTab, { target, props: { onshelf } })
+  return mount(NewTab, { target, props: { onshelf, typed } })
 }
 
 export default app()

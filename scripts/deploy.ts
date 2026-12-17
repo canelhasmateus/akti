@@ -118,7 +118,19 @@ async function site(): Promise<void> {
     const paths = ['/', '/index.html', '/login.html', ...routes.map((route) => `/${route}`)]
     const id = aws('cloudfront', 'create-invalidation', '--distribution-id', distribution, '--paths', ...paths, '--query', 'Invalidation.Id', '--output', 'text').trim()
     console.log(`site: invalidating ${paths.join(' ')} (${id})`)
+    pruneAssets()
   }
+}
+
+// Old hashed assets stay around so a cached (stale) HTML page can still load them; after 30 days nothing
+// still points at them, so assets the current build does not use are deleted.
+function pruneAssets(): void {
+  const keep = new Set(readdirSync(join(root, 'dist', 'assets')).map((name) => `assets/${name}`))
+  const cutoff = Date.now() - 30 * 86_400_000
+  const listed = JSON.parse(aws('s3api', 'list-objects-v2', '--bucket', bucket, '--prefix', 'assets/', '--query', 'Contents[].[Key,LastModified]', '--output', 'json') || '[]') as [string, string][] | null
+  const old = (listed ?? []).filter(([key, modified]) => !keep.has(key) && Date.parse(modified) < cutoff).map(([key]) => key)
+  for (const key of old) aws('s3', 'rm', `s3://${bucket}/${key}`)
+  console.log(`site: pruned ${old.length} assets older than 30 days`)
 }
 
 async function data(): Promise<void> {

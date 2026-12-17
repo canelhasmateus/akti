@@ -80,7 +80,7 @@ if (placed.size === 0) {
   const labels = regionLabels(centres.map((_, region) => items.filter((item, row) => assign[row] === region && item.titled).map((item) => item.title)))
   regions = centres.map((centre, region) => {
     const reach = points.filter((_point, row) => assign[row] === region).map((point) => Math.hypot(point[0] - centre[0], point[1] - centre[1])).sort((one, other) => one - other)
-    return { id: region, label: labels[region] || 'no text', x: centre[0], y: centre[1], r: reach[Math.floor(reach.length * 0.9)] ?? 0 }
+    return { id: region, label: labels[region] || 'untitled pages', x: centre[0], y: centre[1], r: reach[Math.floor(reach.length * 0.9)] ?? 0 }
   })
   items.forEach((item, row) => placed.set(item.id, { point: points[row], region: assign[row] }))
   fresh = items.length

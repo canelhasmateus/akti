@@ -326,3 +326,25 @@ describe('randomPicks', () => {
     expect(picks(new Date(2026, 5, 16, 12))).not.toEqual(picks(now))
   })
 })
+
+describe('preview and interval', () => {
+  it('brings forgotten items back sooner than clear ones', async () => {
+    const { preview } = await import('./review')
+    const now = new Date('2026-01-10T10:00:00Z')
+    const next = preview([], now)
+    expect(next.retire).toBeUndefined()
+    expect(next.forgot!.getTime()).toBeLessThanOrEqual(next.vague!.getTime())
+    expect(next.vague!.getTime()).toBeLessThanOrEqual(next.clear!.getTime())
+  })
+  it('words intervals', async () => {
+    const { interval } = await import('./review')
+    const now = new Date('2026-01-10T10:00:00Z')
+    const later = (days: number) => new Date(now.getTime() + days * 86_400_000)
+    expect(interval(undefined, now)).toBe('never')
+    expect(interval(later(1), now)).toBe('tomorrow')
+    expect(interval(later(4), now)).toBe('4 days')
+    expect(interval(later(21), now)).toBe('3 weeks')
+    expect(interval(later(150), now)).toBe('5 months')
+    expect(interval(later(730), now)).toBe('2 years')
+  })
+})

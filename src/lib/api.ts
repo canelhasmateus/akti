@@ -10,8 +10,8 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
   return response
 }
 
-async function post(path: string, body: unknown): Promise<Response> {
-  return call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+async function post(path: string, body: unknown, keepalive = false): Promise<Response> {
+  return call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive })
 }
 
 async function reason(response: Response): Promise<string> {
@@ -29,8 +29,8 @@ export async function getEvents(): Promise<AktiEvent[]> {
   return parseLines(await response.text())
 }
 
-export async function postEvents(events: Draft[]): Promise<AktiEvent[]> {
-  const response = await post('/api/events', { events })
+export async function postEvents(events: Draft[], keepalive = false): Promise<AktiEvent[]> {
+  const response = await post('/api/events', { events }, keepalive)
   if (!response.ok) throw new Error(await reason(response))
   const body = (await response.json()) as { events?: unknown[] }
   return (body.events ?? []).map(parseEvent).filter((event): event is AktiEvent => event !== undefined)
