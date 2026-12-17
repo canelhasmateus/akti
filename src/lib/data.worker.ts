@@ -66,13 +66,16 @@ self.onmessage = async (event: MessageEvent<Ask>) => {
   const { id, full } = event.data
   const key = full ? 'full' : 'cards'
   try {
-    const [cached, tags] = await Promise.all([readCache(key).catch(() => undefined), tagsOf(tables(full)).catch(() => undefined)])
+    // Ask for the current ETags in parallel, but never make the cached world wait for them.
+    const checking = tagsOf(tables(full)).catch(() => undefined)
+    const cached = await readCache(key).catch(() => undefined)
     if (cached) {
       self.postMessage({ id, world: cached.world })
       if (cached.edges) self.postMessage({ id, edges: cached.edges })
-      // Same files on the server (or the server is unreachable): the cache is current.
-      if (!tags || tags === cached.tags) return self.postMessage({ id, done: true })
     }
+    const tags = await checking
+    // Same files on the server (or the server is unreachable): the cache is current.
+    if (cached && (!tags || tags === cached.tags)) return self.postMessage({ id, done: true })
     // Start the connections download right away; decode it only after the world has been sent.
     const connections = full ? fetchTable('connections') : undefined
     connections?.catch(() => undefined)
