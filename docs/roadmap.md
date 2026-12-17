@@ -14,7 +14,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - [x] 8 review (2026-12-02)
 - [x] 9 extension (2026-12-02)
 - [x] 10 full run (2026-12-09)
-- [ ] 11 deploy
+- [x] 11 deploy (2026-12-17)
 
 ## Later
 
@@ -107,6 +107,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - The bucket and distribution are in us-east-1, not sa-east-1.
 - `/map` and `/review` are copies of `index.html` in the bucket, so `/data/*` denials stay 403 instead of becoming a page.
 - The API bundle leaves out the AWS SDK, which the Node 22 Lambda runtime provides: 17 KB.
+- Deployed 2026-12-17: stack `akti` (Lambda `akti-api`, key group `f16715fc-e6c7-4e15-8483-8cea98b8bab6`, key `K8ZBOAN4E13TA`), 8 data files (81 MB) under `data/`, the new page, and `/api/*` plus `/data/*` on the distribution. Checked: `/api/session` 401, `/data/*` 403 without cookies, 200 and 206 range reads with signed cookies, signed-out `/map` goes to the Google button. A real sign-in is untested.
 
 ## Rejected
 
@@ -129,4 +130,4 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - `place` embeds from `.cache/pages`, so captured text is not embedded yet.
 - Panning costs about 29 ms a step with every item; filtering visible items on each frame is the likely cause.
 - About 20 failures are timeouts or dropped connections and could be retried.
-- Untested: how CloudFront limits files to a session, how the extension's new tab carries it, how long about 3,900 transcripts take under rate limits, Lambda cold start.
+- Untested: a real Google sign-in on the live site, how the extension's new tab carries the session, how long about 3,900 transcripts take under rate limits, Lambda cold start.
