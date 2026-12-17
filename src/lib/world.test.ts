@@ -22,3 +22,18 @@ describe('buildWorld from the joined map file', () => {
     expect(merged.byId.get('bbbbbbbbbbb')?.x).toBeUndefined()
   })
 })
+
+describe('titles that only name the site', () => {
+  it('fall back to the words in the URL', () => {
+    const items = [{ id: 'ccccccccccc', url: 'https://carolchen.me/blog/escape-analysis', host: 'carolchen.me', status: 'Queue' }]
+    const pages = [{ id: 'ccccccccccc', title: 'carolchen.me' }]
+    const world = buildWorld({ items, pages, positions: [], regions: [], connections: [] })
+    expect(world.byId.get('ccccccccccc')?.title).toBe('Escape analysis')
+    expect(world.byId.get('ccccccccccc')?.titled).toBe(false)
+  })
+  it('keep real titles', () => {
+    const items = [{ id: 'ddddddddddd', url: 'https://carolchen.me/blog/x', host: 'carolchen.me', status: 'Queue' }]
+    const world = buildWorld({ items, pages: [{ id: 'ddddddddddd', title: 'Escape analysis in Go' }], positions: [], regions: [], connections: [] })
+    expect(world.byId.get('ddddddddddd')?.title).toBe('Escape analysis in Go')
+  })
+})

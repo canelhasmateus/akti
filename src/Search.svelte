@@ -81,8 +81,12 @@
     hits
     cursor = 0
   })
+  // The map highlights search hits; with no query, a status filter alone highlights every item with that status.
   $effect(() => {
-    onhits?.(query.trim() ? hits.map((hit) => hit.id) : [])
+    if (!onhits) return
+    if (query.trim()) onhits(hits.map((hit) => hit.id))
+    else if (status !== 'any' && app.world) onhits(app.world.items.filter((item) => keep(item.id)).map((item) => item.id))
+    else onhits([])
   })
 
   // Only statuses that are actually used, with how many items carry each.

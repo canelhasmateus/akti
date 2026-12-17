@@ -223,7 +223,8 @@ export function buildWorld(tables: Tables): World {
     const item = byId.get(String(row.id))
     if (!item) continue
     const title = text(row.title)
-    if (title) {
+    // Some sites title every page with just their name; the URL says more than that.
+    if (title && !namesOnlySite(title, item.host, text(row.site))) {
       item.title = title
       item.titled = true
     }
@@ -279,6 +280,12 @@ export function buildEdges(byId: Map<string, Item>, connections: Row[]): Map<str
   return edges
 }
 
+function namesOnlySite(title: string, host: string, site: string | undefined): boolean {
+  const plain = (value: string) => value.toLowerCase().replace(/^www\./, '').replace(/[^a-z0-9]+/g, '')
+  const name = plain(title)
+  return name === plain(host) || name === plain(host.replace(/\.[a-z]+$/, '')) || (site !== undefined && name === plain(site) && name.length > 0)
+}
+
 export function urlTitle(url: string, host: string): string {
   try {
     const parsed = new URL(url)
@@ -286,7 +293,7 @@ export function urlTitle(url: string, host: string): string {
     const last = parts.at(-1)
     if (!last) return host
     const words = decodeURIComponent(last).replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+]+/g, ' ').trim()
-    return words.length < 3 || /^[\d\s]+$/.test(words) ? `${host}/${parts.join('/')}` : words
+    return words.length < 3 || /^[\d\s]+$/.test(words) ? `${host}/${parts.join('/')}` : words.charAt(0).toUpperCase() + words.slice(1)
   } catch {
     return host || url
   }

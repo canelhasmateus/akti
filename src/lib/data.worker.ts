@@ -20,7 +20,8 @@ async function tagsOf(names: string[]): Promise<string> {
       return `${name}:${response.headers.get('etag') ?? response.headers.get('last-modified') ?? response.headers.get('content-length')}`
     })
   )
-  return tags.join('|')
+  // Bump when buildWorld changes what it produces, so cached worlds are rebuilt.
+  return ['world:2', ...tags].join('|')
 }
 
 function transfer(edges: PackedEdges): Transferable[] {
