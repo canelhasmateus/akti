@@ -96,6 +96,10 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - archive.org answers Node's fetch with 429 but serves curl, so archive.org requests go through curl. A retry pass recovered 511 pages: 14,157 fetched, 1,424 failed with a reason, 412 pending.
 - `place` re-embeds an item when its page file is newer than its vector, and re-places it beside its new neighbours. Other items keep their spot.
 
+2026-12-16
+
+- Google sign-in: OAuth web client `akti-web` in project `akti-518001`, client id `667673420461-vvvn5p0psq3q8pd8s3to9k8hh3rvma58.apps.googleusercontent.com`. Origins `https://akti.canelhas.io` and `http://localhost:4180`, no redirect URIs, no secret used. Audience External, kept in Testing with one test user. The id is public and lives in `.env` for the page and `GOOGLE_CLIENT_ID` for the Lambda.
+
 ## Rejected
 
 2026-12-01
@@ -111,7 +115,6 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 ## Open
 
 - An AWS profile that can write (milestone 11).
-- A Google OAuth client id (milestone 11).
 - Newer captures from other machines: limni gets updated later, and the import re-runs.
 - Whether limni stays public. Its `articles.tsv` exposes the reading history.
 - 63 rows carry midnight timestamps on six days of April 2022 (4, 5, 13, 14, 15, 16), each shared by 20 rows or fewer, so the placeholder rule counts them as real. They produce 408 of the 17,007 time connections. Treating every exact-midnight timestamp as a placeholder would remove them.
