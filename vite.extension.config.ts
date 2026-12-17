@@ -1,4 +1,4 @@
-import { copyFile } from 'node:fs/promises'
+import { copyFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
@@ -18,6 +18,8 @@ function scripts(): Plugin {
       await build({ ...shared, entryPoints: [resolve(source, 'content.ts')], outfile: resolve(output, 'content.js'), format: 'iife' })
       await build({ ...shared, entryPoints: [resolve(source, 'background.ts')], outfile: resolve(output, 'background.js'), format: 'esm' })
       await copyFile(resolve(source, 'manifest.json'), resolve(output, 'manifest.json'))
+      // Written last: an unpacked install reloads itself when this changes (see devReload in background.ts).
+      await writeFile(resolve(output, 'build.json'), JSON.stringify({ build: String(Date.now()) }))
     }
   }
 }

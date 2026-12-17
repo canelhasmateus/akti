@@ -82,7 +82,45 @@ async function open(tab: chrome.tabs.Tab | undefined): Promise<void> {
   }
 }
 
+// Unpacked installs only: reload when dist-extension holds a newer build than the one running.
+// The running build's stamp lives in session storage, which survives worker restarts but not a reload.
+const buildAlarm = 'build'
+const buildKey = 'build'
+
+async function diskBuild(): Promise<string | undefined> {
+  try {
+    const response = await fetch(chrome.runtime.getURL('build.json'), { cache: 'no-store' })
+    return ((await response.json()) as { build?: string }).build
+  } catch {
+    return undefined
+  }
+}
+
+// The Web Store adds update_url to the manifest; an unpacked (Load unpacked) install has none.
+async function unpacked(): Promise<boolean> {
+  return !('update_url' in chrome.runtime.getManifest())
+}
+
+async function markBuild(): Promise<void> {
+  if (!(await unpacked())) return
+  const build = await diskBuild()
+  if (build) await chrome.storage.session.set({ [buildKey]: build })
+  void chrome.alarms.create(buildAlarm, { periodInMinutes: 0.5 })
+}
+
+async function devReload(): Promise<void> {
+  if (!(await unpacked())) return
+  const running = (await chrome.storage.session.get(buildKey))[buildKey] as string | undefined
+  const build = await diskBuild()
+  if (!running) {
+    if (build) await chrome.storage.session.set({ [buildKey]: build })
+    return
+  }
+  if (build && build !== running) chrome.runtime.reload()
+}
+
 function start(): void {
+  void markBuild()
   void chrome.alarms.create(alarm, { periodInMinutes: retryMinutes })
   void badge()
   void retry()
@@ -93,6 +131,7 @@ chrome.runtime.onStartup.addListener(start)
 
 chrome.alarms.onAlarm.addListener((fired) => {
   if (fired.name === alarm) void retry()
+  if (fired.name === buildAlarm) void devReload()
 })
 
 chrome.commands.onCommand.addListener((command, tab) => {
@@ -119,6 +158,7 @@ chrome.runtime.onMessage.addListener((message: Message, sender, respond) => {
 })
 
 chrome.tabs.onCreated.addListener((tab) => {
+  void devReload()
   const { id, openerTabId } = tab
   const first = tab.pendingUrl || tab.url
   if (id === undefined || openerTabId === undefined || (first && first !== 'about:blank' && !isWeb(first))) return
