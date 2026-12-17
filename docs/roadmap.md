@@ -39,7 +39,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - Capture and new tab: a Chrome extension, loaded unpacked.
 - Stack: Svelte 5, Vite 8, pnpm through corepack, TypeScript scripts on Node 22.
 - `articles.tsv` is a re-runnable import. Akti never writes to limni.
-- AWS: profile `luanaramos` for reads only, until a profile that can write is named.
+- AWS: profile `akti-deploy` (IAM user `akti-deploy`, account 729285284372, us-east-1) for reads and writes, scoped by the managed policy `akti-deploy`. Route 53 is not in it.
 - pnpm 10.34.9, pinned in `package.json`. The system corepack is 0.24.0 and looks for `bin/pnpm.cjs`, which pnpm 11 and 12 no longer ship.
 - TypeScript 6.0.3, because `svelte-check` 4.7.9 accepts TypeScript 5 or 6.
 - The existing components keep Svelte 4 syntax until milestones 5 to 8 replace them.
@@ -100,6 +100,14 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 
 - Google sign-in: OAuth web client `akti-web` in project `akti-518001`, client id `667673420461-vvvn5p0psq3q8pd8s3to9k8hh3rvma58.apps.googleusercontent.com`. Origins `https://akti.canelhas.io` and `http://localhost:4180`, no redirect URIs, no secret used. Audience External, kept in Testing with one test user. The id is public and lives in `.env` for the page and `GOOGLE_CLIENT_ID` for the Lambda.
 
+2026-12-17
+
+- Deploy: CloudFormation stack `akti` owns the Lambda, its role, the function URL and the CloudFront key group. `corepack pnpm ship` patches the existing distribution and syncs the bucket, so the stack never owns `akti.canelhas.io`. Every write asks first. See `docs/deploy.md`.
+- Secrets live in SSM under `/akti/`; the Lambda reads them on cold start.
+- The bucket and distribution are in us-east-1, not sa-east-1.
+- `/map` and `/review` are copies of `index.html` in the bucket, so `/data/*` denials stay 403 instead of becoming a page.
+- The API bundle leaves out the AWS SDK, which the Node 22 Lambda runtime provides: 17 KB.
+
 ## Rejected
 
 2026-12-01
@@ -114,7 +122,6 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 
 ## Open
 
-- An AWS profile that can write (milestone 11).
 - Newer captures from other machines: limni gets updated later, and the import re-runs.
 - Whether limni stays public. Its `articles.tsv` exposes the reading history.
 - 63 rows carry midnight timestamps on six days of April 2022 (4, 5, 13, 14, 15, 16), each shared by 20 rows or fewer, so the placeholder rule counts them as real. They produce 408 of the 17,007 time connections. Treating every exact-midnight timestamp as a placeholder would remove them.

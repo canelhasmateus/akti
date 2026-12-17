@@ -14,10 +14,12 @@
     "place": "tsx pipeline/place.ts",
     "serve": "tsx api/local.ts",
     "build:extension": "vite build --config vite.extension.config.ts",
-    "build:api": "esbuild api/lambda.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist-api/index.mjs"
+    "build:api": "esbuild api/lambda.ts --bundle --platform=node --target=node22 --format=esm --external:@aws-sdk/* --outfile=dist-api/index.mjs",
+    "ship": "tsx scripts/deploy.ts"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
+    "@aws-sdk/client-ssm": "^3.1192.0",
     "@duckdb/node-api": "2.0.1-r.1",
     "@huggingface/transformers": "4.3.2",
     "@mozilla/readability": "0.6.0",

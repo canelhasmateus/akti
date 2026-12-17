@@ -14,7 +14,7 @@ milestone delivers, and which actions wait for a yes.
 ```text
 use prelude                                   # ~/.agents/skills/pseudocode/PRELUDE.md
 
-skill akti(milestone = next, sample_size = 500, aws_read = luanaramos, aws_write = none)
+skill akti(milestone = next, sample_size = 500, aws_read = akti-deploy, aws_write = akti-deploy)
     -> summary ! {read, run, write, commit, send, ask, delegate}
 ensures summary gives the result of typecheck, unit_tests and production_build
 ensures every line of m.delivers is in summary as shown, not shown or unchecked

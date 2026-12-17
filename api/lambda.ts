@@ -5,9 +5,17 @@ import { s3Store } from './store'
 
 let env: Env | undefined
 
-function signedCookies(): string[] {
+async function secrets(): Promise<Record<string, string>> {
+  const prefix = process.env.SECRETS_PREFIX ?? '/akti/'
+  const { SSMClient, GetParametersCommand } = await import('@aws-sdk/client-ssm')
+  const answer = await new SSMClient({}).send(new GetParametersCommand({ Names: [prefix + 'session-secret', prefix + 'cf-private-key'], WithDecryption: true }))
+  const found = Object.fromEntries((answer.Parameters ?? []).map((parameter) => [parameter.Name!.slice(prefix.length), parameter.Value!]))
+  if (!found['session-secret'] || !found['cf-private-key']) throw new Error('missing secrets under ' + prefix)
+  return found
+}
+
+function signedCookies(key: string): string[] {
   const keyId = process.env.CF_KEY_ID
-  const key = process.env.CF_PRIVATE_KEY
   const domain = process.env.SITE_DOMAIN
   if (!keyId || !key || !domain) return []
   const policy = JSON.stringify({ Statement: [{ Resource: `https://${domain}/*`, Condition: { DateLessThan: { 'AWS:EpochTime': Math.floor(Date.now() / 1000) + 7 * 24 * 3600 } } }] })
@@ -22,13 +30,16 @@ function signedCookies(): string[] {
 }
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> {
-  env ??= {
+  if (!env) {
+    const found = await secrets()
+    env = {
     store: await s3Store(process.env.BUCKET!),
     login: {
-      secret: process.env.SESSION_SECRET!,
+      secret: found['session-secret'],
       clientId: process.env.GOOGLE_CLIENT_ID!,
       allowed: (process.env.ALLOWED_EMAILS ?? '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean),
-      extraCookies: signedCookies
+      extraCookies: () => signedCookies(found['cf-private-key'])
+    }
     }
   }
   const headers = new Headers()

@@ -1,0 +1,124 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Akti API (Lambda function URL) and the CloudFront key group for signed data cookies. The distribution E2J08C0BX54HEC is patched by scripts/deploy.ts, not by this stack.
+
+Parameters:
+  Bucket:
+    Type: String
+    Default: canelhas-akti
+  CodeKey:
+    Type: String
+    Description: S3 key of the API zip, uploaded by the code step.
+  GoogleClientId:
+    Type: String
+  AllowedEmails:
+    Type: String
+  SiteDomain:
+    Type: String
+    Default: akti.canelhas.io
+  SigningPublicKey:
+    Type: String
+    Description: PEM public key matching the private key in SSM /akti/cf-private-key.
+
+Resources:
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/akti-api
+      RetentionInDays: 30
+
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: akti-api
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: akti-api
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub arn:aws:s3:::${Bucket}/store/*
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub arn:aws:s3:::${Bucket}
+                Condition: { StringLike: { 's3:prefix': 'store/*' } }
+              - Effect: Allow
+                Action: ssm:GetParameters
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/akti/*
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ApiLogs.Arn
+
+  Api:
+    Type: AWS::Lambda::Function
+    DependsOn: ApiLogs
+    Properties:
+      FunctionName: akti-api
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 512
+      Timeout: 15
+      Role: !GetAtt ApiRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          ALLOWED_EMAILS: !Ref AllowedEmails
+          SITE_DOMAIN: !Ref SiteDomain
+          CF_KEY_ID: !Ref SigningKey
+          SECRETS_PREFIX: /akti/
+
+  ApiUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !Ref Api
+      AuthType: NONE
+
+  ApiUrlInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Api
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+
+  ApiInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Api
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+
+  SigningKey:
+    Type: AWS::CloudFront::PublicKey
+    Properties:
+      PublicKeyConfig:
+        Name: akti-data
+        CallerReference: akti-data-1
+        EncodedKey: !Ref SigningPublicKey
+
+  SigningGroup:
+    Type: AWS::CloudFront::KeyGroup
+    Properties:
+      KeyGroupConfig:
+        Name: akti-data
+        Items: [!Ref SigningKey]
+
+Outputs:
+  ApiDomain:
+    Value: !Select [2, !Split ['/', !GetAtt ApiUrl.FunctionUrl]]
+  KeyGroupId:
+    Value: !Ref SigningGroup
+  KeyId:
+    Value: !Ref SigningKey
