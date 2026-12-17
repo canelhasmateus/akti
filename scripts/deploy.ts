@@ -103,12 +103,21 @@ async function stackStep(): Promise<void> {
 
 async function site(): Promise<void> {
   execFileSync('corepack', ['pnpm', 'build'], { cwd: root, stdio: 'inherit' })
-  console.log(aws('s3', 'sync', join(root, 'dist'), `s3://${bucket}/`, '--exclude', 'data/*', '--exclude', 'store/*', '--exclude', 'deploy/*', ...routes.flatMap((route) => ['--exclude', route]), '--delete', '--dryrun').trim() || 'site: no changes')
-  if (await confirm(`sync dist/ to s3://${bucket}/ (deleting old site files, keeping data/, store/ and deploy/)`)) {
-    aws('s3', 'sync', join(root, 'dist'), `s3://${bucket}/`, '--exclude', 'data/*', '--exclude', 'store/*', '--exclude', 'deploy/*', ...routes.flatMap((route) => ['--exclude', route]), '--exclude', 'index.html', '--exclude', 'login.html', '--delete', '--cache-control', 'public, max-age=31536000, immutable')
-    aws('s3', 'cp', join(root, 'dist', 'index.html'), `s3://${bucket}/index.html`, '--cache-control', 'no-cache')
+  console.log(aws('s3', 'sync', join(root, 'dist'), `s3://${bucket}/`, '--exclude', 'data/*', '--exclude', 'store/*', '--exclude', 'deploy/*', ...routes.flatMap((route) => ['--exclude', route]), '--dryrun').trim() || 'site: no changes')
+  if (await confirm(`sync dist/ to s3://${bucket}/ and invalidate the HTML on CloudFront`)) {
+    // Hashed assets are immutable. Old ones are kept (no --delete): a browser showing a stale HTML page
+    // (see stale-while-revalidate below) must still be able to load the scripts that page names.
+    aws('s3', 'sync', join(root, 'dist'), `s3://${bucket}/`, '--exclude', 'data/*', '--exclude', 'store/*', '--exclude', 'deploy/*', ...routes.flatMap((route) => ['--exclude', route]), '--exclude', 'index.html', '--exclude', 'login.html', '--cache-control', 'public, max-age=31536000, immutable')
+    // HTML: CloudFront keeps it for a year and is invalidated below on every deploy. Browsers show their copy
+    // at once and refresh it in the background, so an open never waits on the network; a deploy shows up
+    // on the open after the first one that sees it.
+    const html = 'public, max-age=0, s-maxage=31536000, stale-while-revalidate=604800'
+    aws('s3', 'cp', join(root, 'dist', 'index.html'), `s3://${bucket}/index.html`, '--cache-control', html)
     aws('s3', 'cp', join(root, 'dist', 'login.html'), `s3://${bucket}/login.html`, '--cache-control', 'no-cache')
-    for (const route of routes) aws('s3', 'cp', join(root, 'dist', 'index.html'), `s3://${bucket}/${route}`, '--cache-control', 'no-cache', '--content-type', 'text/html; charset=utf-8')
+    for (const route of routes) aws('s3', 'cp', join(root, 'dist', 'index.html'), `s3://${bucket}/${route}`, '--cache-control', html, '--content-type', 'text/html; charset=utf-8')
+    const paths = ['/', '/index.html', '/login.html', ...routes.map((route) => `/${route}`)]
+    const id = aws('cloudfront', 'create-invalidation', '--distribution-id', distribution, '--paths', ...paths, '--query', 'Invalidation.Id', '--output', 'text').trim()
+    console.log(`site: invalidating ${paths.join(' ')} (${id})`)
   }
 }
 
