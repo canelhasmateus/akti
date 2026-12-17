@@ -8,7 +8,7 @@ import { appUrl } from './origin'
 type Ask = { id: number; full: boolean }
 type Cached = { tags: string; world: World; edges?: PackedEdges }
 
-const tables = (full: boolean) => (full ? ['items', 'pages', 'positions', 'regions', 'connections'] : ['items', 'pages', 'positions'])
+const tables = (full: boolean) => (full ? ['map', 'regions', 'connections'] : ['map'])
 const version = 1
 
 function database(): Promise<IDBDatabase | undefined> {
@@ -73,9 +73,12 @@ self.onmessage = async (event: MessageEvent<Ask>) => {
       self.postMessage({ id, world: cached.world })
       if (cached.edges) self.postMessage({ id, edges: cached.edges })
     }
-    const tags = await checking
-    // Same files on the server (or the server is unreachable): the cache is current.
-    if (cached && (!tags || tags === cached.tags)) return self.postMessage({ id, done: true })
+    if (cached) {
+      const tags = await checking
+      // Same files on the server (or the server is unreachable): the cache is current.
+      if (!tags || tags === cached.tags) return self.postMessage({ id, done: true })
+    }
+    // From here on, download right away; the ETags are only needed when storing the result.
     // Start the connections download right away; decode it only after the world has been sent.
     const connections = full ? fetchTable('connections') : undefined
     connections?.catch(() => undefined)
@@ -84,9 +87,9 @@ self.onmessage = async (event: MessageEvent<Ask>) => {
     let edges: PackedEdges | undefined
     if (connections) {
       edges = packEdges(buildEdges(world.byId, await parseTable(await connections)))
-      await writeCache(key, { tags: tags ?? '', world, edges })
+      await writeCache(key, { tags: (await checking) ?? '', world, edges })
       self.postMessage({ id, edges }, { transfer: transfer(edges) })
-    } else await writeCache(key, { tags: tags ?? '', world })
+    } else await writeCache(key, { tags: (await checking) ?? '', world })
     self.postMessage({ id, done: true })
   } catch (failure) {
     self.postMessage({ id, error: failure instanceof Error ? failure.message : String(failure) })

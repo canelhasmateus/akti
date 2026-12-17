@@ -162,6 +162,20 @@ async function rangeFile(url: string): Promise<AsyncBuffer | undefined> {
 
 // Connections are only needed once something is focused, so they are read separately (see App.load).
 export async function readTables(full = true): Promise<Tables> {
+  return (await readMapTables(full)) ?? (await readSplitTables(full))
+}
+
+/** One request for everything the map shows (pipeline/mapfile.ts); undefined if the file is not deployed. */
+async function readMapTables(full: boolean): Promise<Tables | undefined> {
+  const regions = full ? readTable('regions') : Promise.resolve([])
+  regions.catch(() => undefined)
+  const file = await fetchTable('map')
+  if (!file) return undefined
+  const rows = await parseTable(file)
+  return { items: rows, pages: rows, positions: rows.filter((row) => row.x != null), regions: await regions, connections: [] }
+}
+
+async function readSplitTables(full: boolean): Promise<Tables> {
   const [items, pages, positions, regions] = await Promise.all([
     readTable('items'),
     readTable('pages', full ? pageColumns : cardColumns),

@@ -133,15 +133,27 @@ function pruneAssets(): void {
   console.log(`site: pruned ${old.length} assets older than 30 days`)
 }
 
+// The map file is stored uncompressed and sent gzipped: about 1.4 MB on the wire instead of 3.5 MB. It is always
+// read whole (never by Range), so Content-Encoding is safe here; text.pack is read by ranges and stays as it is.
+function uploadMap(): void {
+  const gz = join(work, 'map.parquet.gz')
+  execFileSync('sh', ['-c', `gzip -9 -c "${join(root, '.data', 'map.parquet')}" > "${gz}"`])
+  aws('s3', 'cp', gz, `s3://${bucket}/data/map.parquet`, '--content-encoding', 'gzip', '--content-type', 'application/octet-stream', '--cache-control', dataCache)
+  console.log(`data: map.parquet ${(statSync(gz).size / 1e6).toFixed(2)} MB gzipped`)
+}
+
 // Edge keeps data for a year (invalidated on upload); browsers revalidate every time, and the app keeps its own
 // decoded copy in IndexedDB keyed by ETag.
 const dataCache = 'max-age=0, s-maxage=31536000, must-revalidate'
 
 async function data(): Promise<void> {
-  const files = readdirSync(join(root, '.data')).filter((name) => /\.(parquet|pack|bin)$/.test(name))
+  // map.parquet joins items, pages and positions so the app loads the map in one request; rebuild it from them.
+  execFileSync('corepack', ['pnpm', 'exec', 'tsx', join(root, 'pipeline', 'mapfile.ts')], { cwd: root, stdio: 'inherit' })
+  const files = readdirSync(join(root, '.data')).filter((name) => /\.(parquet|pack|bin)$/.test(name) && name !== 'map.parquet')
   const size = files.reduce((sum, name) => sum + statSync(join(root, '.data', name)).size, 0)
-  if (await confirm(`upload ${files.length} data files (${(size / 1e6).toFixed(1)} MB) to s3://${bucket}/data/`)) {
+  if (await confirm(`upload ${files.length} data files (${(size / 1e6).toFixed(1)} MB) and a gzipped map.parquet to s3://${bucket}/data/`)) {
     aws('s3', 'sync', join(root, '.data'), `s3://${bucket}/data/`, '--exclude', '*', ...files.flatMap((name) => ['--include', name]), '--cache-control', dataCache)
+    uploadMap()
     const id = aws('cloudfront', 'create-invalidation', '--distribution-id', distribution, '--paths', '/data/*', '--query', 'Invalidation.Id', '--output', 'text').trim()
     console.log(`data: invalidating /data/* (${id})`)
   }
