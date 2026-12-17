@@ -133,11 +133,17 @@ function pruneAssets(): void {
   console.log(`site: pruned ${old.length} assets older than 30 days`)
 }
 
+// Edge keeps data for a year (invalidated on upload); browsers revalidate every time, and the app keeps its own
+// decoded copy in IndexedDB keyed by ETag.
+const dataCache = 'max-age=0, s-maxage=31536000, must-revalidate'
+
 async function data(): Promise<void> {
   const files = readdirSync(join(root, '.data')).filter((name) => /\.(parquet|pack|bin)$/.test(name))
   const size = files.reduce((sum, name) => sum + statSync(join(root, '.data', name)).size, 0)
   if (await confirm(`upload ${files.length} data files (${(size / 1e6).toFixed(1)} MB) to s3://${bucket}/data/`)) {
-    aws('s3', 'sync', join(root, '.data'), `s3://${bucket}/data/`, '--exclude', '*', ...files.flatMap((name) => ['--include', name]), '--cache-control', 'private, no-cache')
+    aws('s3', 'sync', join(root, '.data'), `s3://${bucket}/data/`, '--exclude', '*', ...files.flatMap((name) => ['--include', name]), '--cache-control', dataCache)
+    const id = aws('cloudfront', 'create-invalidation', '--distribution-id', distribution, '--paths', '/data/*', '--query', 'Invalidation.Id', '--output', 'text').trim()
+    console.log(`data: invalidating /data/* (${id})`)
   }
   const events = join(root, '.data', 'events.jsonl')
   if (existsSync(events) && !tryAws('s3api', 'head-object', '--bucket', bucket, '--key', 'store/events.jsonl')) {
@@ -156,7 +162,10 @@ function plan(config: Config, apiDomain: string, keyGroup: string): Config {
   const base = { TrustedSigners: { Enabled: false, Quantity: 0 }, ViewerProtocolPolicy: 'redirect-to-https', SmoothStreaming: false, Compress: true, LambdaFunctionAssociations: { Quantity: 0 }, FunctionAssociations: { Quantity: 0 }, FieldLevelEncryptionId: '' }
   const behaviors = [
     { ...base, PathPattern: '/api/*', TargetOriginId: 'akti-api', AllowedMethods: methods(true), TrustedKeyGroups: { Enabled: false, Quantity: 0 }, CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad', OriginRequestPolicyId: 'b689b0a8-53d0-40ab-baf2-68738e2966ac' },
-    { ...base, PathPattern: '/data/*', TargetOriginId: s3Origin, AllowedMethods: methods(false), TrustedKeyGroups: { Enabled: true, Quantity: 1, Items: [keyGroup] }, CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad', OriginRequestPolicyId: '88a5eaf4-2fd4-4709-b370-b4c650ea3fcf' }
+    // Data is cached at the edge (CachingOptimized): signed cookies are still checked on every request before the
+    // cache is used, and the data step invalidates /data/* whenever files change. Without this every request
+    // went to S3 in us-east-1, about 400 ms from Brazil even for a 4 KB file.
+    { ...base, PathPattern: '/data/*', TargetOriginId: s3Origin, AllowedMethods: methods(false), TrustedKeyGroups: { Enabled: true, Quantity: 1, Items: [keyGroup] }, CachePolicyId: '658327ea-f89d-4fab-a63d-7e88639e58f6', OriginRequestPolicyId: '88a5eaf4-2fd4-4709-b370-b4c650ea3fcf' }
   ]
   const others = (next.CacheBehaviors.Items ?? []).filter((behavior: Config) => !['/api/*', '/data/*'].includes(behavior.PathPattern))
   next.CacheBehaviors = { Quantity: others.length + behaviors.length, Items: [...behaviors, ...others] }

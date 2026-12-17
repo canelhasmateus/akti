@@ -4,6 +4,25 @@ import { fold, stamp, type AktiEvent, type Draft, type Overlay } from './events'
 import { appUrl } from './origin'
 import { buildIndex, type Doc } from './search'
 
+const eventsKey = 'akti.events'
+
+function readCachedEvents(): AktiEvent[] | undefined {
+  try {
+    const text = localStorage.getItem(eventsKey)
+    return text ? (JSON.parse(text) as AktiEvent[]) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeCachedEvents(events: AktiEvent[]): void {
+  try {
+    localStorage.setItem(eventsKey, JSON.stringify(events))
+  } catch {
+    // Storage full or disabled: the next visit simply waits for the server.
+  }
+}
+
 class App {
   base = $state.raw<World>()
   events = $state.raw<AktiEvent[]>([])
@@ -37,7 +56,9 @@ class App {
       this.waitingWorld = undefined
       this.waitingEdges = undefined
       this.settledBase = true
-      this.events = events
+      // Actions taken before loading finished (Home triage on the snapshot) must survive the load.
+      const known = new Set(events.map((event) => event.id))
+      this.events = [...events, ...this.events.filter((event) => !known.has(event.id))]
       this.error = ''
     } catch (failure) {
       this.error = failure instanceof Error ? failure.message : String(failure)
@@ -105,18 +126,34 @@ class App {
     }
   }
 
+  /** Last known events, shown at once; the server copy replaces them when it arrives (the API is a slow hop). */
   private async readEvents(): Promise<AktiEvent[]> {
+    const fresh = this.fetchEvents()
+    const cached = readCachedEvents()
+    if (!cached) return (await fresh) ?? []
+    void fresh.then((events) => {
+      if (!events) return
+      // Keep local events the server has not seen yet (inside their undo window, or still being posted).
+      const known = new Set(events.map((event) => event.id))
+      this.events = [...events, ...this.events.filter((event) => !known.has(event.id))]
+    })
+    return cached
+  }
+
+  private async fetchEvents(): Promise<AktiEvent[] | undefined> {
     try {
       const events = await getEvents()
       this.offline = false
+      writeCachedEvents(events)
       return events
     } catch (failure) {
       if (failure instanceof SignedOut) {
+        localStorage.removeItem(eventsKey)
         location.assign(appUrl('/login.html'))
         return []
       }
       this.offline = true
-      return []
+      return undefined
     }
   }
 
