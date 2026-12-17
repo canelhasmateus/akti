@@ -31,7 +31,8 @@
       return item.status === wanted
     }
   })
-  const keyword = $derived(app.index ? keywordHits(app.index, query, keep) : [])
+  // Only touch app.index once there is a query: building it walks every item.
+  const keyword = $derived(query.trim() !== '' && app.index ? keywordHits(app.index, query, keep) : [])
   const hits = $derived(mergeHits(keyword, meaning && meaning.query === query && meaning.status === status ? meaning.hits : []))
 
   $effect(() => {

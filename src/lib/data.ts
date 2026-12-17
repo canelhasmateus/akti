@@ -58,11 +58,18 @@ export async function readTable(name: string, columns?: string[]): Promise<Row[]
     const file = await rangeFile(url)
     if (file) return (await parquetReadObjects({ file, columns })) as Row[]
   }
-  const response = await fetch(url, { credentials: 'include' })
-  if (response.status === 404) return []
+  return parseTable(await fetchTable(name), columns)
+}
+
+export async function fetchTable(name: string): Promise<ArrayBuffer | undefined> {
+  const response = await fetch(appUrl(`/data/${name}.parquet`), { credentials: 'include' })
+  if (response.status === 404) return undefined
   if (!response.ok) throw new Error(`${name}: ${response.status}`)
-  const file = await response.arrayBuffer()
-  return (await parquetReadObjects({ file, columns })) as Row[]
+  return await response.arrayBuffer()
+}
+
+export async function parseTable(file: ArrayBuffer | undefined, columns?: string[]): Promise<Row[]> {
+  return file ? ((await parquetReadObjects({ file, columns })) as Row[]) : []
 }
 
 async function rangeFile(url: string): Promise<AsyncBuffer | undefined> {
@@ -92,15 +99,15 @@ async function rangeFile(url: string): Promise<AsyncBuffer | undefined> {
   }
 }
 
+// Connections are only needed once something is focused, so they are read separately (see App.load).
 export async function readTables(full = true): Promise<Tables> {
-  const [items, pages, positions, regions, connections] = await Promise.all([
+  const [items, pages, positions, regions] = await Promise.all([
     readTable('items'),
     readTable('pages', full ? pageColumns : cardColumns),
     readTable('positions'),
-    full ? readTable('regions') : Promise.resolve([]),
-    full ? readTable('connections') : Promise.resolve([])
+    full ? readTable('regions') : Promise.resolve([])
   ])
-  return { items, pages, positions, regions, connections }
+  return { items, pages, positions, regions, connections: [] }
 }
 
 export function buildWorld(tables: Tables): World {
@@ -178,8 +185,13 @@ export function buildWorld(tables: Tables): World {
     r: Number(row.r),
     items: Number(row.items)
   }))
+  const bounds = boundsOf(placed, regions)
+  return { items, byId, placed, byRow, regions, edges: buildEdges(byId, tables.connections), bounds, spacing: spacingOf(placed, regions) }
+}
+
+export function buildEdges(byId: Map<string, Item>, connections: Row[]): Map<string, Edge[]> {
   const edges = new Map<string, Edge[]>()
-  for (const row of tables.connections) {
+  for (const row of connections) {
     const type = row.type as ConnectionType
     if (!connectionTypes.includes(type)) continue
     const a = String(row.a)
@@ -189,8 +201,7 @@ export function buildWorld(tables: Tables): World {
     push(edges, a, { other: b, type, score, out: true })
     push(edges, b, { other: a, type, score, out: false })
   }
-  const bounds = boundsOf(placed, regions)
-  return { items, byId, placed, byRow, regions, edges, bounds, spacing: spacingOf(placed, regions) }
+  return edges
 }
 
 export function urlTitle(url: string, host: string): string {

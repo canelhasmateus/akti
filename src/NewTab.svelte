@@ -6,7 +6,12 @@
   import Thumb from './Thumb.svelte'
 
   type Card = { id: string; url: string; title: string; host: string; image?: string }
-  type Shelf = { due: Card[]; queue: Card[]; random: Card[]; day: string }
+  type Shelf = { due: Card[]; queue: Card[]; random: Card[]; day: string; at?: number }
+
+  // onshelf runs after the shelf is on screen (the extension snapshots it for an instant next paint).
+  let { onshelf }: { onshelf?: () => void } = $props()
+  // A new tab should never compete with the address bar: refresh data at most this often, and only when idle.
+  const refreshEvery = 3 * 60_000
   const key = 'akti.newtab'
   const now = new Date()
   let saved = $state<Shelf | undefined>(read())
@@ -29,8 +34,16 @@
     return { due: due.flatMap(toCard), queue: picks.flatMap(toCard), random: random.flatMap(toCard), day: now.toDateString() }
   })
   const shelf = $derived(fresh ?? saved)
-  $effect(() => { if (fresh) localStorage.setItem(key, JSON.stringify(fresh)) })
-  onMount(() => app.load(false))
+  $effect(() => { if (fresh) localStorage.setItem(key, JSON.stringify({ ...fresh, at: Date.now() })) })
+  $effect(() => { if (shelf) onshelf?.() })
+  onMount(() => {
+    const current = saved && saved.day === now.toDateString() && Date.now() - (saved.at ?? 0) < refreshEvery
+    if (current) return
+    if (!saved) return void app.load(false)
+    const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200))
+    const handle = idle(() => void app.load(false), { timeout: 2000 })
+    return () => (window.cancelIdleCallback ?? clearTimeout)(handle)
+  })
 </script>
 
 {#snippet list(title: string, cards: Card[])}

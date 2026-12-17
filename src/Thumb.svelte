@@ -7,7 +7,7 @@
 
 <span class="thumb" style:width="{size}px" style:height="{size}px" style:background={hostColor(host)} style:font-size="{size * 0.42}px">
   {#if image && broken !== image}
-    <img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" draggable="false" onerror={() => (broken = image)} />
+    <img src={image} alt="" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (broken = image)} />
   {:else}
     {initial(host)}
   {/if}

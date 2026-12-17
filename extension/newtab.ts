@@ -1,21 +1,18 @@
-import { mount } from 'svelte'
-import NewTab from '../src/NewTab.svelte'
-import { cleanOrigin, defaultOrigin, originKey, pageOriginKey } from './capture'
+// New tab = redirect to Akti. Deliberately has no imports, so this page is a few hundred bytes of script.
+const pageOriginKey = 'akti.origin'
+const originKey = 'origin'
+const fallback = 'https://akti.canelhas.io'
 
-async function synced(): Promise<boolean> {
-  try {
-    const wanted = cleanOrigin((await chrome.storage.local.get(originKey))[originKey])
-    if ((localStorage.getItem(pageOriginKey) ?? defaultOrigin) === wanted) return true
-    localStorage.setItem(pageOriginKey, wanted)
-    return localStorage.getItem(pageOriginKey) !== wanted
-  } catch {
-    return true
-  }
+function clean(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim().replace(/\/+$/, '') : ''
+  return /^https?:\/\//.test(text) ? text : fallback
 }
 
-async function start(): Promise<void> {
-  if (await synced()) mount(NewTab, { target: document.getElementById('app')! })
-  else location.reload()
-}
+// localStorage is synchronous, so the redirect does not wait on anything.
+location.replace(clean(localStorage.getItem(pageOriginKey)) + '/')
 
-void start()
+// Keep the synchronous copy in line with the options page setting, for the next tab.
+chrome.storage.local.get(originKey).then(
+  (stored) => localStorage.setItem(pageOriginKey, clean(stored[originKey])),
+  () => undefined
+)

@@ -1,5 +1,5 @@
 import { getEvents, postEvents, SignedOut } from './api'
-import { applyOverlay, buildWorld, readTables, type Item, type World } from './data'
+import { applyOverlay, buildEdges, buildWorld, fetchTable, parseTable, readTables, type Item, type World } from './data'
 import { fold, stamp, type AktiEvent, type Draft, type Overlay } from './events'
 import { appUrl } from './origin'
 import { buildIndex, type Doc } from './search'
@@ -29,14 +29,30 @@ class App {
   async load(full = true): Promise<void> {
     this.loading = true
     try {
+      // Download connections alongside everything else, but decode them only after the first paint.
+      const connections = full ? fetchTable('connections') : undefined
+      connections?.catch(() => undefined)
       const [tables, events] = await Promise.all([readTables(full), this.readEvents()])
       this.base = buildWorld(tables)
+      if (connections) void this.addEdges(connections)
       this.events = events
       this.error = ''
     } catch (failure) {
       this.error = failure instanceof Error ? failure.message : String(failure)
     } finally {
       this.loading = false
+    }
+  }
+
+  private async addEdges(bytes: Promise<ArrayBuffer | undefined>): Promise<void> {
+    try {
+      const file = await bytes
+      await new Promise((done) => setTimeout(done, 50))
+      const rows = await parseTable(file)
+      const base = this.base
+      if (base) this.base = { ...base, edges: buildEdges(base.byId, rows) }
+    } catch (failure) {
+      console.warn('connections failed', failure)
     }
   }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { app } from './lib/app.svelte'
-  import type { Placed } from './lib/data'
+  import type { Placed, World } from './lib/data'
   import { edgesOf } from './lib/graph'
   import { regionColor, statusColor, typeColor, weight } from './lib/look'
   import { ease, fit, pickCards, readPlace, toScreen, toWorld, writePlace, zoomAt, type View } from './lib/view'
@@ -19,18 +19,41 @@
   const images = new Map<string, HTMLImageElement>()
 
   const near = $derived(app.world ? app.world.spacing * view.k > 26 : false)
-  const visible = $derived.by(() => {
+  const focusEdges = $derived(focus && app.world ? edgesOf(app.world, app.overlay, focus) : [])
+
+  // Dots are drawn in one path per colour instead of one fill per item.
+  type Batch = { color: string; members: Placed[] }
+  const batches = $derived.by<Batch[]>(() => {
     const world = app.world
     if (!world) return []
-    const pad = 40
-    return world.placed.filter((item) => {
-      const [sx, sy] = toScreen(view, size, item.x, item.y)
-      return sx > -pad && sy > -pad && sx < size.width + pad && sy < size.height + pad
-    })
+    const groups = new Map<string, Placed[]>()
+    for (const item of world.placed) {
+      const color = regionColor(item.region, item.status === 'Queue' ? 0.45 : 0.9)
+      const members = groups.get(color)
+      if (members) members.push(item)
+      else groups.set(color, [item])
+    }
+    return [...groups].map(([color, members]) => ({ color, members }))
   })
+
+  function onScreen(pad = 40): Placed[] {
+    const world = app.world
+    if (!world) return []
+    const { x, y, k } = view
+    const hw = size.width / 2
+    const hh = size.height / 2
+    const out: Placed[] = []
+    for (const item of world.placed) {
+      const sx = (item.x - x) * k + hw
+      const sy = (item.y - y) * k + hh
+      if (sx > -pad && sy > -pad && sx < size.width + pad && sy < size.height + pad) out.push(item)
+    }
+    return out
+  }
+
   const cards = $derived.by(() => {
     if (!near) return []
-    const spots = visible
+    const spots = onScreen()
       .map((item) => {
         const [sx, sy] = toScreen(view, size, item.x, item.y)
         return { id: item.id, sx, sy, item, rank: (item.id === focus ? 100 : 0) + weight(item.status) }
@@ -45,26 +68,50 @@
     if (!found) {
       found = new Image()
       found.referrerPolicy = 'no-referrer'
-      found.onload = () => draw()
+      found.onload = () => schedule()
       found.src = url
       images.set(url, found)
     }
     return found.complete && found.naturalWidth ? found : undefined
   }
 
+  let frame = 0
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw() })
+  }
+
+  function resizeCanvas() {
+    if (!canvas) return
+    const ratio = devicePixelRatio
+    const width = Math.round(size.width * ratio)
+    const height = Math.round(size.height * ratio)
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width
+      canvas.height = height
+    }
+  }
+
+  const labelWidths = new Map<string, number>()
   function draw() {
     const world = app.world
     const context = canvas?.getContext('2d')
     if (!context || !world) return
     const ratio = devicePixelRatio
-    canvas.width = size.width * ratio
-    canvas.height = size.height * ratio
+    const { x: vx, y: vy, k } = view
+    const hw = size.width / 2
+    const hh = size.height / 2
+    const right = size.width + 8
+    const bottom = size.height + 8
     context.setTransform(ratio, 0, 0, ratio, 0, 0)
     context.clearRect(0, 0, size.width, size.height)
+    context.lineWidth = 1
     for (const region of world.regions) {
-      const [sx, sy] = toScreen(view, size, region.x, region.y)
+      const sx = (region.x - vx) * k + hw
+      const sy = (region.y - vy) * k + hh
+      const r = region.r * k
+      if (sx + r < 0 || sy + r < 0 || sx - r > size.width || sy - r > size.height) continue
       context.beginPath()
-      context.arc(sx, sy, region.r * view.k, 0, Math.PI * 2)
+      context.arc(sx, sy, r, 0, Math.PI * 2)
       context.fillStyle = regionColor(region.id, 0.06)
       context.fill()
       context.strokeStyle = regionColor(region.id, 0.25)
@@ -73,7 +120,7 @@
     const focused = focus ? world.byId.get(focus) : undefined
     if (focused && focused.x !== undefined) {
       const [fx, fy] = toScreen(view, size, focused.x, focused.y!)
-      for (const edge of edgesOf(world, app.overlay, focused.id)) {
+      for (const edge of focusEdges) {
         const other = world.byId.get(edge.other)
         if (!other || other.x === undefined) continue
         const [ox, oy] = toScreen(view, size, other.x, other.y!)
@@ -87,28 +134,70 @@
         context.globalAlpha = 1
       }
     }
-    const radius = Math.max(1.5, Math.min(5, world.spacing * view.k * 0.12))
-    for (const item of visible) {
-      const [sx, sy] = toScreen(view, size, item.x, item.y)
+    const radius = Math.max(1.5, Math.min(5, world.spacing * k * 0.12))
+    const tiny = radius < 2.2
+    for (const batch of batches) {
+      context.fillStyle = batch.color
+      if (tiny) {
+        // At overview zoom a dot is a couple of pixels: squares look the same and are far cheaper than arcs.
+        const side = radius * 1.8
+        const half = side / 2
+        for (const item of batch.members) {
+          const sx = (item.x - vx) * k + hw
+          const sy = (item.y - vy) * k + hh
+          if (sx < -8 || sy < -8 || sx > right || sy > bottom) continue
+          context.fillRect(sx - half, sy - half, side, side)
+        }
+      } else {
+        context.beginPath()
+        for (const item of batch.members) {
+          const sx = (item.x - vx) * k + hw
+          const sy = (item.y - vy) * k + hh
+          if (sx < -8 || sy < -8 || sx > right || sy > bottom) continue
+          context.moveTo(sx + radius, sy)
+          context.arc(sx, sy, radius, 0, Math.PI * 2)
+        }
+        context.fill()
+      }
+    }
+    if (focused && focused.x !== undefined) {
+      const [fx, fy] = toScreen(view, size, focused.x, focused.y!)
       context.beginPath()
-      context.arc(sx, sy, item.id === focus ? radius + 3 : radius, 0, Math.PI * 2)
-      context.fillStyle = regionColor(item.region, item.status === 'Queue' ? 0.45 : 0.9)
+      context.arc(fx, fy, radius + 3, 0, Math.PI * 2)
+      context.fillStyle = regionColor(focused.region, 0.95)
       context.fill()
     }
     if (near) {
       for (const spot of cards) drawCard(context, spot.item, spot.sx, spot.sy)
     } else {
-      context.textAlign = 'center'
-      context.font = '600 13px system-ui'
-      for (const region of world.regions) {
-        const [sx, sy] = toScreen(view, size, region.x, region.y)
-        context.fillStyle = regionColor(region.id, 1, 80)
-        context.fillText(region.label, sx, sy - region.r * view.k - 6)
-        context.font = '11px system-ui'
-        context.fillStyle = '#8a8f98'
-        context.fillText(`${region.items}`, sx, sy - region.r * view.k + 8)
+      drawLabels(context, world.regions, vx, vy, k, hw, hh)
+    }
+  }
+
+  // Region labels, biggest regions first; a label that would overlap one already drawn is skipped.
+  function drawLabels(context: CanvasRenderingContext2D, regions: World['regions'], vx: number, vy: number, k: number, hw: number, hh: number) {
+    context.textAlign = 'center'
+    const taken: { l: number; t: number; r: number; b: number }[] = []
+    const ordered = [...regions].sort((a, b) => b.items - a.items)
+    for (const region of ordered) {
+      const sx = (region.x - vx) * k + hw
+      const sy = (region.y - vy) * k + hh - region.r * k
+      if (sx < -200 || sx > size.width + 200 || sy < -20 || sy > size.height + 40) continue
+      let width = labelWidths.get(region.label)
+      if (width === undefined) {
         context.font = '600 13px system-ui'
+        width = context.measureText(region.label).width
+        labelWidths.set(region.label, width)
       }
+      const box = { l: sx - width / 2 - 4, t: sy - 20, r: sx + width / 2 + 4, b: sy + 12 }
+      if (taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t)) continue
+      taken.push(box)
+      context.font = '600 13px system-ui'
+      context.fillStyle = regionColor(region.id, 1, 80)
+      context.fillText(region.label, sx, sy - 6)
+      context.font = '11px system-ui'
+      context.fillStyle = '#8a8f98'
+      context.fillText(`${region.items}`, sx, sy + 8)
     }
   }
 
@@ -163,12 +252,21 @@
   }
 
   $effect(() => {
-    void [view, size, focus, app.world, app.overlay, cards]
-    draw()
+    void size
+    resizeCanvas()
+    schedule()
   })
   $effect(() => {
-    void [view, focus, hop]
-    if (ready) history.replaceState(null, '', location.pathname + writePlace(view, focus, hop))
+    void [view, focus, batches, focusEdges, cards]
+    schedule()
+  })
+  // Chrome throttles replaceState; write the URL once the view has settled, not on every frame.
+  let placeTimer = 0
+  $effect(() => {
+    const next = writePlace(view, focus, hop)
+    if (!ready) return
+    clearTimeout(placeTimer)
+    placeTimer = window.setTimeout(() => history.replaceState(null, '', location.pathname + next), 250)
   })
 
   let animation = 0
@@ -195,7 +293,7 @@
     }
     let best: string | undefined
     let bestDistance = 64
-    for (const item of visible) {
+    for (const item of onScreen(10)) {
       const [x, y] = toScreen(view, size, item.x, item.y)
       const distance = (x - sx) ** 2 + (y - sy) ** 2
       if (distance < bestDistance) { bestDistance = distance; best = item.id }
@@ -242,7 +340,11 @@
       }
       ready = true
     })
-    return () => removeEventListener('resize', resize)
+    return () => {
+      removeEventListener('resize', resize)
+      cancelAnimationFrame(frame)
+      clearTimeout(placeTimer)
+    }
   })
   void toWorld
 </script>
