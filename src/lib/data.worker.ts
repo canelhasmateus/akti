@@ -5,7 +5,7 @@
 import { buildEdges, buildWorld, fetchTable, packEdges, parseTable, readTables, type PackedEdges, type World } from './data'
 import { appUrl } from './origin'
 
-type Ask = { id: number; full: boolean }
+type Ask = { id: number; full: boolean; warm?: boolean }
 type Cached = { tags: string; world: World; edges?: PackedEdges }
 
 const tables = (full: boolean) => (full ? ['map', 'regions', 'connections'] : ['map'])
@@ -63,15 +63,17 @@ function transfer(edges: PackedEdges): Transferable[] {
 }
 
 self.onmessage = async (event: MessageEvent<Ask>) => {
-  const { id, full } = event.data
+  const { id, full, warm } = event.data
+  // warm: only bring the cache up to date (Home does this when idle); post nothing heavy back.
+  const post = (message: Record<string, unknown>, transfer?: Transferable[]) => { if (!warm || 'done' in message || 'error' in message) self.postMessage(message, transfer ? { transfer } : undefined) }
   const key = full ? 'full' : 'cards'
   try {
     // Ask for the current ETags in parallel, but never make the cached world wait for them.
     const checking = tagsOf(tables(full)).catch(() => undefined)
     const cached = await readCache(key).catch(() => undefined)
     if (cached) {
-      self.postMessage({ id, world: cached.world })
-      if (cached.edges) self.postMessage({ id, edges: cached.edges })
+      post({ id, world: cached.world })
+      if (cached.edges) post({ id, edges: cached.edges })
     }
     if (cached) {
       const tags = await checking
@@ -81,9 +83,9 @@ self.onmessage = async (event: MessageEvent<Ask>) => {
         if (full && !cached.edges) {
           const edges = packEdges(buildEdges(cached.world.byId, await parseTable(await fetchTable('connections'))))
           await writeCache(key, { ...cached, edges })
-          self.postMessage({ id, edges }, { transfer: transfer(edges) })
+          post({ id, edges }, transfer(edges))
         }
-        return self.postMessage({ id, done: true })
+        return post({ id, done: true })
       }
     }
     // From here on, download right away; the ETags are only needed when storing the result.
@@ -91,17 +93,17 @@ self.onmessage = async (event: MessageEvent<Ask>) => {
     const connections = full ? fetchTable('connections') : undefined
     connections?.catch(() => undefined)
     const world = { ...buildWorld(await readTables(full)), edges: new Map() }
-    self.postMessage({ id, world, fresh: !!cached })
+    post({ id, world, fresh: !!cached })
     // Store the world right away (a short first visit should still make the next one fast), then add the edges.
     const tags = (await checking) ?? ''
     await writeCache(key, { tags, world })
     if (connections) {
       const edges = packEdges(buildEdges(world.byId, await parseTable(await connections)))
       await writeCache(key, { tags, world, edges })
-      self.postMessage({ id, edges }, { transfer: transfer(edges) })
+      post({ id, edges }, transfer(edges))
     }
-    self.postMessage({ id, done: true })
+    post({ id, done: true })
   } catch (failure) {
-    self.postMessage({ id, error: failure instanceof Error ? failure.message : String(failure) })
+    post({ id, error: failure instanceof Error ? failure.message : String(failure) })
   }
 }

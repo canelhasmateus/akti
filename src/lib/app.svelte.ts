@@ -29,6 +29,7 @@ class App {
   error = $state('')
   loading = $state(true)
   offline = $state(false)
+  signedOut = $state(false)
 
   overlay: Overlay = $derived(fold(this.events))
   world: World | undefined = $derived(this.base ? applyOverlay(this.base, this.overlay) : undefined)
@@ -64,6 +65,21 @@ class App {
       this.error = failure instanceof Error ? failure.message : String(failure)
     } finally {
       this.loading = false
+    }
+  }
+
+  /** Bring the map's cache up to date in the background (Home calls this when idle), so opening the map is instant. */
+  warmMap(): void {
+    try {
+      const last = Number(localStorage.getItem('akti.warm') ?? 0)
+      if (Date.now() - last < 10 * 60_000) return
+      localStorage.setItem('akti.warm', String(Date.now()))
+      const worker = new Worker(new URL('./data.worker.ts', import.meta.url), { type: 'module' })
+      worker.onmessage = () => worker.terminate()
+      worker.onerror = () => worker.terminate()
+      worker.postMessage({ id: 0, full: true, warm: true })
+    } catch {
+      // No workers or storage: the map simply loads on demand.
     }
   }
 
@@ -149,7 +165,9 @@ class App {
     } catch (failure) {
       if (failure instanceof SignedOut) {
         localStorage.removeItem(eventsKey)
-        location.assign(appUrl('/login.html'))
+        // Google sign-in refuses to load in a frame; inside the extension's new tab, offer a link instead.
+        if (window.top !== window) this.signedOut = true
+        else location.assign(appUrl('/login.html'))
         return []
       }
       this.offline = true

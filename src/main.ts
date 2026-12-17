@@ -5,6 +5,14 @@ import NewTab from './NewTab.svelte'
 import Review from './Review.svelte'
 
 const path = location.pathname.replace(/\/+$/, '')
+
+// Inside the extension's new tab page, links must replace the whole tab, not just the frame.
+const framed = window.top !== window
+if (framed) {
+  const base = document.createElement('base')
+  base.target = '_top'
+  document.head.append(base)
+}
 const target = document.getElementById('app')!
 
 function app() {

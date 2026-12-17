@@ -61,11 +61,13 @@
 
   function open(id: string) {
     const item = app.item(id)
-    if (item) location.href = item.url
+    if (item) window.open(item.url, '_top')
   }
 
   onMount(() => {
     document.title = 'Akti'
+    const warm = (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1500)))(() => app.warmMap(), { timeout: 8000 })
+    void warm
     const current = saved && saved.day === now.toDateString() && Date.now() - (saved.at ?? 0) < refreshEvery
     if (current) return
     if (!saved) return void load()
@@ -131,6 +133,8 @@
         </div>
       </section>
     {/if}
+  {:else if app.signedOut}
+    <p class="muted"><a class="btn primary" href={appUrl('/login.html')} target="_top">Sign in to Akti</a></p>
   {:else if app.error}
     <p class="muted">{app.error}</p>
   {:else}

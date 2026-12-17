@@ -1,4 +1,5 @@
-// New tab = redirect to Akti. Deliberately has no imports, so this page is a few hundred bytes of script.
+// New tab = Akti in a full-page frame. Not a redirect: this page stays Chrome's new tab page, so the address bar
+// keeps focus and stays empty (Ctrl+T, then type a URL). Deliberately has no imports.
 const pageOriginKey = 'akti.origin'
 const originKey = 'origin'
 const fallback = 'https://akti.canelhas.io'
@@ -8,8 +9,9 @@ function clean(value: unknown): string {
   return /^https?:\/\//.test(text) ? text : fallback
 }
 
-// localStorage is synchronous, so the redirect does not wait on anything.
-location.replace(clean(localStorage.getItem(pageOriginKey)) + '/')
+// localStorage is synchronous, so the frame starts loading at once.
+const frame = document.getElementById('akti') as HTMLIFrameElement
+frame.src = clean(localStorage.getItem(pageOriginKey)) + '/'
 
 // Keep the synchronous copy in line with the options page setting, for the next tab.
 chrome.storage.local.get(originKey).then(
