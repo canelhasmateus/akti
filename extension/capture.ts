@@ -1,7 +1,7 @@
 import { chooserKinds, type Kind } from '../src/lib/kinds'
 
 export const maxText = 100_000
-export const defaultOrigin = 'http://localhost:4180'
+export const defaultOrigin = 'https://akti.canelhas.io'
 export const originKey = 'origin'
 export const queueKey = 'queue'
 export const pageOriginKey = 'akti.origin'

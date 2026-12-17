@@ -108,6 +108,7 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - `/map` and `/review` are copies of `index.html` in the bucket, so `/data/*` denials stay 403 instead of becoming a page.
 - The API bundle leaves out the AWS SDK, which the Node 22 Lambda runtime provides: 17 KB.
 - Deployed 2026-12-17: stack `akti` (Lambda `akti-api`, key group `f16715fc-e6c7-4e15-8483-8cea98b8bab6`, key `K8ZBOAN4E13TA`), 8 data files (81 MB) under `data/`, the new page, and `/api/*` plus `/data/*` on the distribution. Checked: `/api/session` 401, `/data/*` 403 without cookies, 200 and 206 range reads with signed cookies, signed-out `/map` goes to the Google button. A real sign-in is untested.
+- Extension 0.2.0 defaults to `https://akti.canelhas.io`; the options page can switch it to `http://localhost:4180`. Build: `corepack pnpm build:extension` into `dist-extension/`, loaded unpacked.
 
 ## Rejected
 
@@ -130,4 +131,4 @@ Read and updated by the `akti` skill in `.agents/skills/akti/SKILL.md`, which de
 - `place` embeds from `.cache/pages`, so captured text is not embedded yet.
 - Panning costs about 29 ms a step with every item; filtering visible items on each frame is the likely cause.
 - About 20 failures are timeouts or dropped connections and could be retried.
-- Untested: a real Google sign-in on the live site, how the extension's new tab carries the session, how long about 3,900 transcripts take under rate limits, Lambda cold start.
+- Untested: a real Google sign-in on the live site; whether Chrome sends the `SameSite=Lax` session and CloudFront cookies with the extension's save and new-tab requests; how long about 3,900 transcripts take under rate limits, Lambda cold start.

@@ -76,6 +76,14 @@ async function main() {
   await send('Page.enable')
   await send('Runtime.enable')
   await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false })
+  if (process.env.SHOT_COOKIES) {
+    await send('Network.enable')
+    const host = new URL(url).hostname
+    for (const pair of process.env.SHOT_COOKIES.split(/;\s*/)) {
+      const at = pair.indexOf('=')
+      await send('Network.setCookie', { name: pair.slice(0, at), value: pair.slice(at + 1), domain: host, path: '/', secure: true, httpOnly: true })
+    }
+  }
   await send('Page.navigate', { url })
   await sleep(300)
   for (const [kind, value] of steps) {

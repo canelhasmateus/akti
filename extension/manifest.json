@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Akti",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Save the current page to Akti with a hotkey, and open Akti on every new tab.",
   "permissions": ["activeTab", "scripting", "storage", "alarms", "tabs"],
   "host_permissions": ["http://localhost:4180/*", "https://akti.canelhas.io/*"],
