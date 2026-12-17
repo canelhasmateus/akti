@@ -528,7 +528,8 @@
   canvas:active { cursor: grabbing; }
   canvas.pointing { cursor: pointer; }
   .top { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; flex-wrap: wrap; z-index: 10; }
-  .top > * { pointer-events: auto; }
+  /* :global: the nav is its own component, so a scoped `*` would not match it and clicks fell through to the canvas. */
+  .top > :global(*) { pointer-events: auto; }
   .search { flex: 1 1 320px; max-width: 560px; min-width: 0; }
   .tip { position: fixed; z-index: 20; max-width: 280px; pointer-events: none; background: rgba(24, 26, 31, 0.97); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
   .tip-title { font-size: 13px; line-height: 1.3; }
