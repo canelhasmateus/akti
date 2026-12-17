@@ -99,7 +99,7 @@
   <header>
     <Nav current="home" due={shelf ? visible(shelf.due).length : undefined} />
     <div class="search" role="search" onfocusin={() => void load()}>
-      <Search onpick={open} autofocus initial={typed} placeholder="Search your library" />
+      <Search onpick={open} shortcut initial={typed} placeholder="Search your library" />
     </div>
   </header>
 
